@@ -570,6 +570,14 @@ class nsZenShareManager extends nsZenDOMOperatedFeature {
     const first = doc.shared;
     const type = first.type;
 
+    if (type !== "space" && type !== "folder") {
+      document.l10n.setAttributes(
+        statusEl,
+        "zen-share-import-error-invalid-description"
+      );
+      return;
+    }
+
     badgeTitle.textContent = first.name;
     this.#renderPreviewRows(items, first.items);
     if (type === "folder") {

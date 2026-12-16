@@ -35,9 +35,6 @@
 - name: zen.mediacontrols.enabled
   value: true
 
-- name: zen.haptic-feedback.enabled
-  value: true
-
 - name: zen.startup.smooth-scroll-in-tabs
   value: true
 

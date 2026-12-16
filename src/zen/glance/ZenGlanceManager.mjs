@@ -483,7 +483,7 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
     const contentRect = window.windowUtils.getBoundsWithoutFlushing(
       parentBrowser ?? gBrowser.tabpanels
     );
-    const zoomLevel = parentBrowser?.browsingContext.fullZoom || 1;
+    const zoomLevel = parentBrowser?.browsingContext?.fullZoom || 1;
     const rect = new DOMRect(
       data.clientX + contentRect.left,
       data.clientY + contentRect.top,
@@ -631,9 +631,17 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
         // It is guaranteed that we will animate this opacity later on
         // when we start animating the glance.
         this.contentWrapper.style.opacity = 0;
-        data.elementData = await this.#getElementPreviewData(data);
+        try {
+          data.elementData = await this.#getElementPreviewData(data);
+        } catch (e) {
+          console.error(e);
+          this.contentWrapper.style.opacity = "";
+        }
       }
-      this.#glances.get(this.#currentGlanceID).elementData = data.elementData;
+      const glanceEntry = this.#glances.get(this.#currentGlanceID);
+      if (glanceEntry) {
+        glanceEntry.elementData = data.elementData;
+      }
       this.#executeGlanceAnimation(data, browserElement, resolve);
     });
   }
@@ -1225,15 +1233,15 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
       return;
     }
 
-    this.closingGlance = true;
-    this._animating = true;
-
     gBrowser.moveTabAfter(this.#currentTab, this.#currentParentTab);
 
     if (onTabClose && gBrowser.tabs.length === 1) {
       BrowserCommands.openTab();
       return;
     }
+
+    this.closingGlance = true;
+    this._animating = true;
 
     this.#prepareGlanceForClosing();
     this.#animateSidebarButtons(sidebarButtons);
@@ -1279,12 +1287,21 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
     // and base64 string copy that toDataURL performs on the main thread.
     // Callers must release the URL via #deleteGlance when the glance entry
     // is removed so the blob can be freed.
-    const canvas = new OffscreenCanvas(imageBitmap.width, imageBitmap.height);
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(imageBitmap, 0, 0);
-    const blob = await canvas.convertToBlob({ type: "image/png" });
-    imageBitmap.close();
-    return URL.createObjectURL(blob);
+    if (!imageBitmap) {
+      return "";
+    }
+    try {
+      if (!imageBitmap.width || !imageBitmap.height) {
+        return "";
+      }
+      const canvas = new OffscreenCanvas(imageBitmap.width, imageBitmap.height);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(imageBitmap, 0, 0);
+      const blob = await canvas.convertToBlob({ type: "image/png" });
+      return URL.createObjectURL(blob);
+    } finally {
+      imageBitmap.close();
+    }
   }
 
   #deleteGlance(glanceID) {
@@ -1416,7 +1433,9 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
     this.browserWrapper.removeAttribute("animate");
 
     if (!this.#currentParentTab) {
+      this.#setAnimationState(false);
       this.closingGlance = false;
+      resolve();
       return;
     }
 
@@ -1562,8 +1581,8 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
     justAnimateParent = false,
     clearID = true,
   } = {}) {
-    const parentHasBrowser = !!this.#currentParentTab.linkedBrowser;
-    const browserContainer = this.#currentParentTab.linkedBrowser.closest(
+    const parentHasBrowser = !!this.#currentParentTab?.linkedBrowser;
+    const browserContainer = this.#currentParentTab?.linkedBrowser?.closest(
       ".browserSidebarContainer"
     );
 
@@ -1632,7 +1651,7 @@ class nsZenGlanceManager extends nsZenDOMOperatedFeature {
       this.#currentTab._selected = false;
     }
 
-    if (!this.#currentParentTab._visuallySelected && closeParentTab) {
+    if (!this.#currentParentTab.selected && closeParentTab) {
       this.#currentParentTab._visuallySelected = false;
     }
 

@@ -205,7 +205,12 @@ export class ZenLibrary extends MozLitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    Services.prefs.removeObserver(HIDDEN_TABS_PREF, this.#tabsObserver);
+    window.removeEventListener("unload", this);
+    try {
+      Services.prefs.removeObserver(HIDDEN_TABS_PREF, this.#tabsObserver);
+    } catch {
+      // Already removed during teardown
+    }
   }
 
   set isHidden(value) {
@@ -965,7 +970,11 @@ export class ZenLibrary extends MozLitElement {
   }
 
   #teardown() {
-    Services.prefs.removeObserver(HIDDEN_TABS_PREF, this.#tabsObserver);
+    try {
+      Services.prefs.removeObserver(HIDDEN_TABS_PREF, this.#tabsObserver);
+    } catch {
+      // Already removed during disconnectedCallback
+    }
     this.#cleanup();
     this.#cancelIdleCleanup();
     this.#contentMounted = false;

@@ -259,7 +259,7 @@ class nsZenWorkspaces {
       let tab = gZenUIManager.openAndChangeToTab(newTabUrl);
 
       // Set workspace ID if available
-      if (window.uuid) {
+      if (this.activeWorkspace) {
         tab.setAttribute("zen-workspace-id", this.activeWorkspace);
       }
       return tab;
@@ -728,7 +728,7 @@ class nsZenWorkspaces {
 
         this.#lastScrollTime = currentTime;
       },
-      { passive: true, capture: true }
+      { passive: false, capture: true }
     );
   }
 
@@ -1616,9 +1616,11 @@ class nsZenWorkspaces {
     if (!this.#hasInitialized || this.privateWindowOrDisabled) {
       return;
     }
-    window.dispatchEvent(new CustomEvent("ZenWorkspaceDataChanged"), {
-      bubbles: true,
-    });
+    window.dispatchEvent(
+      new CustomEvent("ZenWorkspaceDataChanged", {
+        bubbles: true,
+      })
+    );
     window.gZenWindowSync.propagateWorkspacesToAllWindows(
       aSpaceData ?? this._workspaceCache
     );
@@ -2082,6 +2084,9 @@ class nsZenWorkspaces {
     workspace,
     { onInit = false, alwaysChange = false, whileScrolling = false } = {}
   ) {
+    if (!workspace) {
+      return;
+    }
     const previousWorkspace = this.getActiveWorkspace();
     alwaysChange = alwaysChange || onInit;
     this.activeWorkspace = workspace.uuid;
@@ -2111,7 +2116,7 @@ class nsZenWorkspaces {
       this.pinnedTabsContainer || gBrowser.tabContainer.pinnedTabsContainer;
 
     this.tabContainer._invalidateCachedTabs();
-    if (!whileScrolling) {
+    if (!whileScrolling && previousWorkspace) {
       this._organizeWorkspaceStripLocations(previousWorkspace);
     }
 
@@ -2120,7 +2125,7 @@ class nsZenWorkspaces {
     const tabToSelect = await this._handleTabSelection(
       workspace,
       onInit,
-      previousWorkspace.uuid
+      previousWorkspace?.uuid
     );
     if (tabToSelect?.linkedBrowser) {
       gBrowser.warmupTab(tabToSelect);
@@ -2128,7 +2133,7 @@ class nsZenWorkspaces {
 
     // Update UI and state
     const previousWorkspaceIndex = workspaces.findIndex(
-      w => w.uuid === previousWorkspace.uuid
+      w => w.uuid === previousWorkspace?.uuid
     );
     await this.#updateWorkspaceState(workspace, onInit, tabToSelect, {
       previousWorkspaceIndex,
@@ -2888,7 +2893,10 @@ class nsZenWorkspaces {
     }
 
     // Update workspace indicator
-    await this.updateWorkspaceIndicator(workspace, this.workspaceIndicator);
+    await this.updateWorkspaceIndicator(
+      workspace,
+      this.activeWorkspaceIndicator
+    );
 
     // Fix ctrl+tab behavior. Note, we dont call it with "await" because we dont want to wait for it
     this.#fixCtrlTabBehavior();
@@ -3338,17 +3346,27 @@ class nsZenWorkspaces {
 
   // Context menu management
   async contextChangeContainerTab(event) {
-    this._organizingWorkspaceStrip = true;
+    let userContextId = parseInt(
+      event.target.getAttribute("data-usercontextid")
+    );
+    if (Number.isNaN(userContextId)) {
+      return;
+    }
     let workspaces = this.getWorkspaces();
     let workspace = workspaces.find(
       w =>
         w.uuid === (this.#contextMenuData?.workspaceId || this.activeWorkspace)
     );
-    let userContextId = parseInt(
-      event.target.getAttribute("data-usercontextid")
-    );
-    workspace.containerTabId = userContextId + 0; // +0 to convert to number
-    this.saveWorkspace(workspace);
+    if (!workspace) {
+      return;
+    }
+    this._organizingWorkspaceStrip = true;
+    try {
+      workspace.containerTabId = userContextId;
+      this.saveWorkspace(workspace);
+    } finally {
+      delete this._organizingWorkspaceStrip;
+    }
   }
 
   async closeAllUnpinnedTabs() {
@@ -3718,13 +3736,18 @@ class nsZenWorkspaces {
 
     try {
       const currentWorkspace = this.getActiveWorkspaceFromCache();
+      const essentialContainer = tab.hasAttribute("zen-essential")
+        ? tab.closest(".zen-essentials-container")
+        : null;
       // Check if we need to change workspace
       if (
         (tab.getAttribute("zen-workspace-id") !== this.activeWorkspace &&
           !tab.hasAttribute("zen-essential")) ||
-        (currentWorkspace.containerTabId !==
-          parseInt(tab.parentNode.getAttribute("container")) &&
-          this.containerSpecificEssentials)
+        (tab.hasAttribute("zen-essential") &&
+          this.containerSpecificEssentials &&
+          currentWorkspace &&
+          currentWorkspace.containerTabId !==
+            parseInt(essentialContainer?.getAttribute("container")))
       ) {
         // Use a mutex-like approach to prevent concurrent workspace changes
         if (this._workspaceChangeInProgress) {
@@ -3738,7 +3761,7 @@ class nsZenWorkspaces {
         if (tab.hasAttribute("zen-essential")) {
           // Find first workspace with the same container
           const containerTabId = parseInt(
-            tab.parentNode.getAttribute("container")
+            essentialContainer?.getAttribute("container")
           );
           // +0 to convert to number
           workspaceToSwitch = this._workspaceCache.find(
@@ -3782,7 +3805,7 @@ class nsZenWorkspaces {
     }
     const activeWorkspace = this.activeWorkspace;
     const workspace = workspaces.find(w => w.uuid === activeWorkspace);
-    return workspace.containerTabId;
+    return workspace?.containerTabId ?? 0;
   }
 
   onWindowResize(event = undefined) {

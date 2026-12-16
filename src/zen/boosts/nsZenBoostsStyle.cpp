@@ -87,6 +87,7 @@ static nscolor HslToRgb(float aHue, float aSaturation, float aLightness) {
     const uint8_t gray = UnitToByte(aLightness);
     return NS_RGB(gray, gray, gray);
   }
+  aHue = aHue - std::floor(aHue);
   const float q = aLightness < 0.5f
                       ? aLightness * (1.0f + aSaturation)
                       : aLightness + aSaturation - aLightness * aSaturation;
@@ -131,6 +132,9 @@ float HueOfColor(nscolor aColor) {
     sextant = (b - r) / delta + 2.0f;
   } else {
     sextant = (r - g) / delta + 4.0f;
+  }
+  if (sextant < 0.0f) {
+    sextant += 6.0f;
   }
   return sextant * 60.0f;
 }

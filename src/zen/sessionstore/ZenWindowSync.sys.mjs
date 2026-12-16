@@ -632,7 +632,7 @@ class nsZenWindowSync {
         } else {
           gZenPinnedTabManager.removeEssentials(
             aTargetItem,
-            /* unpin= */ !targetIsPinned
+            /* unpin= */ !originalIsPinned
           );
         }
       } else if (originalIsPinned !== targetIsPinned) {
@@ -1030,23 +1030,35 @@ class nsZenWindowSync {
     const otherBrowser = aOtherTab.linkedBrowser;
     // eslint-disable-next-line no-async-promise-executor
     return new Promise(async resolve => {
-      if (callback) {
-        const mySrc = await this.#captureBrowserToURL(aOtherTab);
-
-        await this.#createPseudoImageForBrowser(otherBrowser, mySrc);
-        callback();
-        lazy.setTimeout(() => {
-          otherBrowser.setAttribute("zen-pseudo-hidden", "true");
-          ourBrowser.removeAttribute("zen-pseudo-hidden");
-          this.#maybeRemovePseudoImageForBrowser(ourBrowser);
-          ourBrowser.focus();
-          resolve();
-        });
-        return;
+      try {
+        if (callback) {
+          let mySrc = "";
+          try {
+            mySrc = await this.#captureBrowserToURL(aOtherTab);
+            await this.#createPseudoImageForBrowser(otherBrowser, mySrc);
+          } catch (e) {
+            console.error(e);
+          }
+          callback();
+          lazy.setTimeout(() => {
+            try {
+              otherBrowser.setAttribute("zen-pseudo-hidden", "true");
+              ourBrowser.removeAttribute("zen-pseudo-hidden");
+              this.#maybeRemovePseudoImageForBrowser(ourBrowser);
+              ourBrowser.focus();
+            } finally {
+              resolve();
+            }
+          });
+          return;
+        }
+        ourBrowser.removeAttribute("zen-pseudo-hidden");
+        this.#maybeRemovePseudoImageForBrowser(ourBrowser);
+        resolve();
+      } catch (e) {
+        console.error(e);
+        resolve();
       }
-      ourBrowser.removeAttribute("zen-pseudo-hidden");
-      this.#maybeRemovePseudoImageForBrowser(ourBrowser);
-      resolve();
     });
   }
 
@@ -1059,6 +1071,9 @@ class nsZenWindowSync {
    */
   async #captureBrowserToURL(aTab) {
     const win = aTab.documentGlobal;
+    if (!win || win.closed || !aTab.linkedBrowser) {
+      return "";
+    }
     const bitmap = await aTab.linkedBrowser.drawSnapshot(
       0,
       0,
@@ -1071,11 +1086,17 @@ class nsZenWindowSync {
     if (!bitmap) {
       return "";
     }
-    const canvas = new win.OffscreenCanvas(bitmap.width, bitmap.height);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0);
-    const blob = await canvas.convertToBlob({ type: "image/png" });
-    bitmap.close();
-    return win.URL.createObjectURL(blob);
+    try {
+      if (!bitmap.width || !bitmap.height) {
+        return "";
+      }
+      const canvas = new win.OffscreenCanvas(bitmap.width, bitmap.height);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+      const blob = await canvas.convertToBlob({ type: "image/png" });
+      return win.URL.createObjectURL(blob);
+    } finally {
+      bitmap.close();
+    }
   }
 
   /**
@@ -1433,7 +1454,7 @@ class nsZenWindowSync {
       aTab.getAttribute("image") || aTab.documentGlobal.gBrowser.getIcon(aTab);
     this.#runOnAllWindows(null, win => {
       const targetTab = this.getItemFromWindow(win, aTab.id);
-      if (targetTab) {
+      if (targetTab?._zenPinnedInitialState) {
         targetTab._zenPinnedInitialState.image = image;
       }
     });
@@ -1603,7 +1624,8 @@ class nsZenWindowSync {
     if (
       !window?.gBrowser ||
       this.#lastFocusedWindow?.deref() === window ||
-      window.closing ||
+      window.closed ||
+      window._zenClosingWindow ||
       !window.toolbar.visible ||
       lazy.RunState.isQuitting
     ) {
@@ -1639,9 +1661,6 @@ class nsZenWindowSync {
   }
 
   on_WindowCloseAndBrowserFlushed(aBrowsers) {
-    if (this.#swapedTabsEntriesForWC.size === 0) {
-      return;
-    }
     for (let browser of aBrowsers) {
       const tab = this.#swapedTabsEntriesForWC.get(browser.permanentKey);
       if (tab) {

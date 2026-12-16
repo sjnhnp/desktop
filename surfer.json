@@ -22,7 +22,7 @@
       "release": {
         "displayVersion": "1.27b",
         "github": {
-          "repo": "zen-browser/desktop"
+          "repo": "sjnhnp/desktop"
         },
         "archives": {
           "windows": "windows.mar",
@@ -42,7 +42,7 @@
       "release": {
         "displayVersion": "1.28t",
         "github": {
-          "repo": "zen-browser/desktop"
+          "repo": "sjnhnp/desktop"
         }
       }
     }

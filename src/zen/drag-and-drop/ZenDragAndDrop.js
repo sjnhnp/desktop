@@ -807,7 +807,8 @@
 
     #handle_sidebarDragOver(event) {
       const dt = event.dataTransfer;
-      const isTabDrag = dt.mozTypesAt(0)[0] === TAB_DROP_TYPE;
+      const isTabDrag =
+        dt.mozItemCount > 0 && dt.mozTypesAt(0)[0] === TAB_DROP_TYPE;
 
       const { isNearLeftEdge, isNearRightEdge } =
         this.#shouldSwitchSpace(event);
@@ -835,7 +836,7 @@
 
     handle_spaceIconDragOver(event) {
       const dt = event.dataTransfer;
-      if (dt.mozTypesAt(0)[0] !== TAB_DROP_TYPE) {
+      if (!dt.mozItemCount || dt.mozTypesAt(0)[0] !== TAB_DROP_TYPE) {
         return;
       }
 
@@ -1311,7 +1312,7 @@
       const dt = event.dataTransfer;
       const activeWorkspace = gZenWorkspaces.activeWorkspace;
       let draggedTab = dt.mozGetDataAt(TAB_DROP_TYPE, 0);
-      if (draggedTab.documentGlobal === window) {
+      if (draggedTab?.documentGlobal === window) {
         if (
           !elementToMove(draggedTab)?.hasAttribute("zen-essential") &&
           draggedTab.getAttribute("zen-workspace-id") != activeWorkspace
@@ -1531,8 +1532,17 @@
       const dt = event.dataTransfer;
       const draggedTab = dt.mozGetDataAt(TAB_DROP_TYPE, 0);
       let ownerGlobal = draggedTab?.documentGlobal;
-      draggedTab.style.visibility = "";
       let thisFromGlobal = ownerGlobal?.gBrowser.tabContainer.tabDragAndDrop;
+      if (!draggedTab || !ownerGlobal || !thisFromGlobal) {
+        this.ZenDragAndDropService.onDragEnd();
+        try {
+          super.handle_dragend(event);
+        } catch (e) {
+          console.error(e);
+        }
+        return;
+      }
+      draggedTab.style.visibility = "";
       for (const element of thisFromGlobal._landingElements ?? []) {
         element.style.visibility = "";
       }
@@ -1558,7 +1568,7 @@
       thisFromGlobal.originalDragImageArgs = [];
       thisFromGlobal._dropLandingArmed = false;
       this.#firstHapticFeedbackPlayed = false;
-      window.removeEventListener(
+      ownerGlobal.removeEventListener(
         "dragenter",
         thisFromGlobal.handle_windowDragEnter,
         {
@@ -2031,10 +2041,10 @@
 
       // Center the tab under the cursor if the tab is not under the cursor while dragging
       if (
-        screen < elementMoving.screenY + translateY ||
-        screen > elementMoving.screenY + tabHeight + translateY
+        screenY < elementMoving.screenY + translateY ||
+        screenY > elementMoving.screenY + tabHeight + translateY
       ) {
-        translateY = screen - elementMoving.screenY - tabHeight / 2;
+        translateY = screenY - elementMoving.screenY - tabHeight / 2;
       }
 
       if (!usingFakeElement) {
@@ -2329,7 +2339,9 @@
         for (const { tab } of clones) {
           tab.style.transition = "";
         }
-        dt.updateDragImage(...this.originalDragImageArgs);
+        if (this.originalDragImageArgs.length) {
+          dt.updateDragImage(...this.originalDragImageArgs);
+        }
       }, 50);
     }
   };

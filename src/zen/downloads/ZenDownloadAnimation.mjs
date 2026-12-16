@@ -333,7 +333,7 @@ class nsZenDownloadAnimationElement extends HTMLElement {
         const prevX = distanceX * prevEased;
         const prevAdjustedProgress = prevEased * 2 - 1;
         const prevVerticalOffset =
-          arcDirection * arcHeight * (1 - prevAdjustedProgress * 2);
+          arcDirection * arcHeight * (1 - prevAdjustedProgress ** 2);
         const prevY = distanceY * prevEased + prevVerticalOffset;
 
         const targetRotation =

@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 
-set -xe
+set -euo pipefail
+
+cleanup_keys() {
+  echo "Build finished, removing API keys"
+  rm -rf ~/.zen-keys
+}
+trap cleanup_keys EXIT
 
 if command -v apt-get &> /dev/null; then
-  sudo apt-get install python3-launchpadlib
-  sudo apt-get update
-  sudo apt-get install -y xvfb libnvidia-egl-wayland1 mesa-utils libgl1-mesa-dri
+  sudo apt-get -o Acquire::Retries=3 update
+  sudo apt-get -o Acquire::Retries=3 install -y python3-launchpadlib xvfb libnvidia-egl-wayland1 mesa-utils libgl1-mesa-dri
 fi
 
-if ! test "$ZEN_CROSS_COMPILING" && test "$(uname -s)" = "Linux"; then
+if ! test -n "${ZEN_CROSS_COMPILING:-}" && test "$(uname -s)" = "Linux"; then
   if test -d "$HOME/.mozbuild/clang/bin"; then
       export CC="$HOME/.mozbuild/clang/bin/clang"
       export CXX="$HOME/.mozbuild/clang/bin/clang++"
@@ -18,33 +23,39 @@ if ! test "$ZEN_CROSS_COMPILING" && test "$(uname -s)" = "Linux"; then
   fi
 fi
 
-mkdir -p ~/.zen-keys
-if test "$ZEN_SAFEBROWSING_API_KEY"; then
-  echo "$ZEN_SAFEBROWSING_API_KEY" > ~/.zen-keys/safebrowsing.dat
-fi
+(
+  umask 077
+  mkdir -p ~/.zen-keys
+  if [ -n "${ZEN_SAFEBROWSING_API_KEY:-}" ]; then
+    printf '%s\n' "$ZEN_SAFEBROWSING_API_KEY" > ~/.zen-keys/safebrowsing.dat
+  fi
 
-if test "$ZEN_MOZILLA_API_KEY"; then
-  echo "$ZEN_MOZILLA_API_KEY" > ~/.zen-keys/mozilla.dat
-fi
+  if [ -n "${ZEN_MOZILLA_API_KEY:-}" ]; then
+    printf '%s\n' "$ZEN_MOZILLA_API_KEY" > ~/.zen-keys/mozilla.dat
+  fi
 
-if test "$ZEN_GOOGLE_LOCATION_SERVICE_API_KEY"; then
-  echo "$ZEN_GOOGLE_LOCATION_SERVICE_API_KEY" > ~/.zen-keys/google_location_service.dat
-fi
+  if [ -n "${ZEN_GOOGLE_LOCATION_SERVICE_API_KEY:-}" ]; then
+    printf '%s\n' "$ZEN_GOOGLE_LOCATION_SERVICE_API_KEY" > ~/.zen-keys/google_location_service.dat
+  fi
 
-if test "$ZEN_GOOGLE_CALENDAR_API_KEY"; then
-  echo "$ZEN_GOOGLE_CALENDAR_API_KEY" > ~/.zen-keys/google_calendar.dat
-fi
+  if [ -n "${ZEN_GOOGLE_CALENDAR_API_KEY:-}" ]; then
+    printf '%s\n' "$ZEN_GOOGLE_CALENDAR_API_KEY" > ~/.zen-keys/google_calendar.dat
+  fi
+)
 
-. $HOME/.cargo/env
+if [ -f "$HOME/.cargo/env" ]; then
+  # shellcheck source=/dev/null
+  . "$HOME/.cargo/env"
+fi
 
 bash ./scripts/mar_sign.sh -i
 
-ulimit -n 4096
+ulimit -n 4096 || true
 
 if command -v Xvfb &> /dev/null; then
-  if ! test "$ZEN_CROSS_COMPILING"; then
+  if [ -z "${ZEN_CROSS_COMPILING:-}" ]; then
     Xvfb :2 -nolisten tcp -noreset -screen 0 1024x768x24 &
-    export LLVM_PROFDATA=$HOME/.mozbuild/clang/bin/llvm-profdata
+    export LLVM_PROFDATA="$HOME/.mozbuild/clang/bin/llvm-profdata"
     export DISPLAY=:2
   fi
   export ZEN_RELEASE=1
@@ -53,10 +64,6 @@ else
   echo "Xvfb could not be found, running without it"
   echo "ASSUMING YOU ARE RUNNING THIS ON MACOS"
 
-  set -v
   export ZEN_RELEASE=1
   npm run build
 fi
-
-echo "Build complete, removing API keys"
-rm -rf ~/.zen-keys

@@ -122,7 +122,7 @@ export class ZenBrowserToolbar extends ZenUIComponent {
   }
 
   uninit() {
-    this.window.gBrowser.removeTabsProgressListener(this);
+    this.window.gBrowser.removeProgressListener(this);
     Services.prefs.removeObserver(ENABLED_PREF, this);
     Services.prefs.removeObserver(TINT_PREF, this);
     Services.prefs.removeObserver("zen.browser-toolbar.full-url", this);
@@ -430,7 +430,11 @@ export class ZenBrowserToolbar extends ZenUIComponent {
     const { gBrowser } = this.window;
     await new Promise(resolve => {
       const check = () => {
-        if (gBrowser.selectedBrowser === browser) {
+        if (
+          gBrowser.selectedBrowser === browser ||
+          !browser.isConnected ||
+          this.window.closed
+        ) {
           resolve();
           return;
         }

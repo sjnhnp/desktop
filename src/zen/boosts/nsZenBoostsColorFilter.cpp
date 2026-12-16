@@ -364,7 +364,8 @@ inline static nscolor zenInvertColorChannel(nscolor aColor) {
   // Compress the dark channel range into [FLOOR, 255] so dark inversions are
   // lifted off pure black. This preserves hue since all three channels are
   // scaled by the same factor.
-  const auto channelFloor = INVERT_CHANNEL_FLOOR();
+  const uint32_t rawFloor = INVERT_CHANNEL_FLOOR();
+  const uint32_t channelFloor = rawFloor > 255 ? 255 : rawFloor;
   const uint32_t range = 255 - channelFloor;
   const auto lift = [channelFloor, range](uint8_t c) -> uint8_t {
     return static_cast<uint8_t>(channelFloor + (c * range) / 255);

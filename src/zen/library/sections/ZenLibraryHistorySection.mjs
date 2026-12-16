@@ -599,6 +599,9 @@ export class ZenLibraryHistorySection extends ZenLibrarySearchSection {
   }
 
   #withoutClosedId(container, closedId) {
+    if (Array.isArray(container)) {
+      return container.filter(tab => tab.closedId !== closedId);
+    }
     const remaining = new Map();
     for (const [day, tabs] of container) {
       const left = tabs.filter(tab => tab.closedId !== closedId);

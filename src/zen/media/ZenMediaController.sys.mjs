@@ -224,7 +224,7 @@ class ZenMediaCard {
   updateIcon() {
     const iconURL =
       this.browser.mIconURL || `page-icon:${this.browser.currentURI.spec}`;
-    this.focusButton.style.listStyleImage = `url(${iconURL})`;
+    this.focusButton.style.listStyleImage = `url("${iconURL.replace(/["\\]/g, "\\$&")}")`;
   }
 
   updateLabelOverflows() {
@@ -377,9 +377,9 @@ class ZenMediaCard {
   }
 
   onPip() {
-    this.browser.browsingContext.currentWindowGlobal
-      .getActor("PictureInPictureLauncher")
-      .sendAsyncMessage("PictureInPicture:KeyToggle");
+    this.browser?.browsingContext?.currentWindowGlobal
+      ?.getActor("PictureInPictureLauncher")
+      ?.sendAsyncMessage("PictureInPicture:KeyToggle");
   }
 
   onMicrophoneMuteToggle() {
@@ -387,9 +387,9 @@ class ZenMediaCard {
       ? "webrtc:UnmuteMicrophone"
       : "webrtc:MuteMicrophone";
 
-    this.browser.browsingContext.currentWindowGlobal
-      .getActor("WebRTC")
-      .sendAsyncMessage(shouldMute);
+    this.browser?.browsingContext?.currentWindowGlobal
+      ?.getActor("WebRTC")
+      ?.sendAsyncMessage(shouldMute);
     this.element.toggleAttribute("mic-muted");
   }
 
@@ -398,9 +398,9 @@ class ZenMediaCard {
       ? "webrtc:UnmuteCamera"
       : "webrtc:MuteCamera";
 
-    this.browser.browsingContext.currentWindowGlobal
-      .getActor("WebRTC")
-      .sendAsyncMessage(shouldMute);
+    this.browser?.browsingContext?.currentWindowGlobal
+      ?.getActor("WebRTC")
+      ?.sendAsyncMessage(shouldMute);
     this.element.toggleAttribute("camera-muted");
   }
 
@@ -409,9 +409,9 @@ class ZenMediaCard {
       this.controller.pause("user");
     } else {
       const webRTC =
-        this.browser.browsingContext.currentWindowGlobal.getActor("WebRTC");
-      webRTC.sendAsyncMessage("webrtc:UnmuteMicrophone");
-      webRTC.sendAsyncMessage("webrtc:UnmuteCamera");
+        this.browser?.browsingContext?.currentWindowGlobal?.getActor("WebRTC");
+      webRTC?.sendAsyncMessage("webrtc:UnmuteMicrophone");
+      webRTC?.sendAsyncMessage("webrtc:UnmuteCamera");
     }
 
     this.destroy();
@@ -493,28 +493,36 @@ export class ZenMediaController extends ZenUIComponent {
       "#zen-media-card-template"
     );
 
-    this.window.addEventListener("TabSelect", () => {
-      for (const card of this.#cards.values()) {
-        card.onTabSelect();
-      }
-    });
+    this.addEventListener("TabSelect");
+    this.addEventListener("TabClose");
+    this.addEventListener("TabBrowserDiscarded");
+    this.addEventListener("TabAttrModified");
+  }
 
-    const onTabDiscardedOrClosed = this.onTabDiscardedOrClosed.bind(this);
+  on_TabSelect() {
+    for (const card of this.#cards.values()) {
+      card.onTabSelect();
+    }
+  }
 
-    this.window.addEventListener("TabClose", onTabDiscardedOrClosed);
-    this.window.addEventListener("TabBrowserDiscarded", onTabDiscardedOrClosed);
+  on_TabClose(event) {
+    this.onTabDiscardedOrClosed(event);
+  }
 
-    this.window.addEventListener("TabAttrModified", event => {
-      if (!event.detail.changed.includes("soundplaying")) {
-        return;
-      }
-      const tab = event.target;
-      if (!tab.hasAttribute("soundplaying")) {
-        this.onAudioPlaybackStopped();
-        return;
-      }
-      this.onAudioPlaybackStarted(tab.linkedBrowser);
-    });
+  on_TabBrowserDiscarded(event) {
+    this.onTabDiscardedOrClosed(event);
+  }
+
+  on_TabAttrModified(event) {
+    if (!event.detail.changed.includes("soundplaying")) {
+      return;
+    }
+    const tab = event.target;
+    if (!tab.hasAttribute("soundplaying")) {
+      this.onAudioPlaybackStopped();
+      return;
+    }
+    this.onAudioPlaybackStarted(tab.linkedBrowser);
   }
 
   onAudioPlaybackStarted(browser) {
@@ -591,7 +599,7 @@ export class ZenMediaController extends ZenUIComponent {
 
   activateMediaDeviceControls(browser) {
     if (
-      !browser?.browsingContext.currentWindowGlobal.hasActivePeerConnections()
+      !browser?.browsingContext?.currentWindowGlobal?.hasActivePeerConnections()
     ) {
       return;
     }
@@ -617,9 +625,9 @@ export class ZenMediaController extends ZenUIComponent {
 
       if (shouldShow && !sharingCard) {
         const webRTC =
-          browser.browsingContext.currentWindowGlobal.getActor("WebRTC");
-        webRTC.sendAsyncMessage("webrtc:UnmuteMicrophone");
-        webRTC.sendAsyncMessage("webrtc:UnmuteCamera");
+          browser.browsingContext?.currentWindowGlobal?.getActor("WebRTC");
+        webRTC?.sendAsyncMessage("webrtc:UnmuteMicrophone");
+        webRTC?.sendAsyncMessage("webrtc:UnmuteCamera");
 
         this.activateMediaDeviceControls(browser);
       } else if (!shouldShow && sharingCard) {

@@ -359,8 +359,8 @@ export class nsZenUrlbarController {
           gBrowser.selectedTab === lastTab
         ) {
           lastTab._visuallySelected = true;
-          this.#lastTab = null;
         }
+        this.#lastTab = null;
 
         for (const button of this.#newtabButtons) {
           button.removeAttribute("in-urlbar");

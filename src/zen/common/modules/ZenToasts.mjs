@@ -136,8 +136,8 @@ export class nsZenToastManager {
         options.l10nArgs
       );
       child.removeAttribute("button");
+      child.querySelector("toolbarbutton")?.remove();
       if (options.button) {
-        child.querySelector("toolbarbutton")?.remove();
         child.appendChild(createButton());
         child.setAttribute("button", true);
       }

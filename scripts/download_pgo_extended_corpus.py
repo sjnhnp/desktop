@@ -12,7 +12,7 @@ EXTENDED_CORPUS_KEY="pgo-extended-corpus"
 TASKCLUSTER_PATH=os.path.join("taskcluster", "kinds", "fetch", "benchmarks.yml")
 
 def download_corpus(corpus_url, expected_sha256, output_path):
-    response = requests.get(corpus_url, stream=True)
+    response = requests.get(corpus_url, stream=True, timeout=120)
     response.raise_for_status()
 
     os.makedirs(output_path, exist_ok=True)
@@ -33,7 +33,7 @@ def download_corpus(corpus_url, expected_sha256, output_path):
 
     print("Checksum verified ({}). Extracting corpus...".format(expected_sha256))
     with tarfile.open(archive_path, "r:gz") as tar:
-        tar.extractall(path=output_path)
+        tar.extractall(path=output_path, filter="data")
 
     # rename "JetStream-[id]" to just "JetStream"
     for item in os.listdir(output_path):

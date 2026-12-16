@@ -17,7 +17,7 @@ export class ZenContentHandlerParent extends JSWindowActorParent {
     }
     switch (message.name) {
       case "ZenContentHandler:OpenGlance": {
-        window.gZenGlanceManager.openGlance(message.data);
+        window.gZenGlanceManager.openGlance(this.#linkData(message.data));
         break;
       }
       case "ZenContentHandler:OpenSplit": {
@@ -48,7 +48,15 @@ export class ZenContentHandlerParent extends JSWindowActorParent {
         break;
       }
       case "ZenContentHandler:RecordLinkClickData": {
-        window.gZenGlanceManager.lastLinkClickData = message.data;
+        const { clientX, clientY, width, height } = message.data ?? {};
+        const finite = n =>
+          typeof n === "number" && Number.isFinite(n) ? n : 0;
+        window.gZenGlanceManager.lastLinkClickData = {
+          clientX: finite(clientX),
+          clientY: finite(clientY),
+          width: Math.max(0, Math.min(finite(width), window.innerWidth)),
+          height: Math.max(0, Math.min(finite(height), window.innerHeight)),
+        };
         break;
       }
       default:
@@ -56,7 +64,8 @@ export class ZenContentHandlerParent extends JSWindowActorParent {
     }
   }
 
-  #linkData({ url, triggeringPrincipal }) {
+  #linkData(data) {
+    const { url, triggeringPrincipal } = data ?? {};
     return { url, triggeringPrincipal };
   }
 

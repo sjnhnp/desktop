@@ -514,9 +514,13 @@ export class ZenPortraitCapture {
       this.#window.devicePixelRatio,
       "rgb(255,255,255)"
     );
-    const blob = await this.#render();
-    this.#snapshot.close();
-    this.#snapshot = null;
+    let blob;
+    try {
+      blob = await this.#render();
+    } finally {
+      this.#snapshot?.close();
+      this.#snapshot = null;
+    }
     await this.#putOnClipboard(await blob.arrayBuffer());
     this.#window.gZenUIManager.showToast(
       "zen-browser-toolbar-capture-copied-toast"

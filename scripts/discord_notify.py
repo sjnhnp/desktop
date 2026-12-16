@@ -39,11 +39,14 @@ def notify(message: str, username: str = None) -> bool:
   request = urllib.request.Request(
       webhook_url,
       data=json.dumps(payload).encode(),
-      headers={"Content-Type": "application/json"},
+      headers={
+          "Content-Type": "application/json",
+          "User-Agent": "ZenBrowserBot/1.0",
+      },
       method="POST",
   )
   try:
-    with urllib.request.urlopen(request) as response:
+    with urllib.request.urlopen(request, timeout=15) as response:
       response.read()
   except urllib.error.URLError as e:
     print(f"Error sending webhook: {e}")

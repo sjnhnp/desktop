@@ -22,11 +22,10 @@ def download_phab_patch(phab_id, output_file):
   patch_url = f"{BASE_URI}/{phab_id}?download=true"
   try:
     print(f"Downloading patch from {patch_url}")
-    response = requests.get(patch_url)
+    response = requests.get(patch_url, timeout=30)
     response.raise_for_status()  # Raise an error for bad responses
     folder = os.path.dirname(output_file)
-    if not os.path.exists(folder):
-      os.makedirs(folder)
+    os.makedirs(folder, exist_ok=True)
     with open(output_file, 'wb') as f:
       f.write(response.content)
     print(f"Patch saved to {output_file}")
@@ -38,8 +37,10 @@ def download_patch_from_url(url, output_file):
   """Download a patch from a given URL and save it to output_file."""
   try:
     print(f"Downloading patch from {url}")
-    response = requests.get(url)
+    response = requests.get(url, timeout=30)
     response.raise_for_status()  # Raise an error for bad responses
+    folder = os.path.dirname(output_file)
+    os.makedirs(folder, exist_ok=True)
     with open(output_file, 'wb') as f:
       f.write(response.content)
     print(f"Patch saved to {output_file}")
@@ -48,7 +49,7 @@ def download_patch_from_url(url, output_file):
 
 
 def main():
-  with open(os.path.join(OUTPUT_DIR, "manifest.json"), 'r') as f:
+  with open(os.path.join(OUTPUT_DIR, "manifest.json"), 'r', encoding='utf-8') as f:
     manifest = json.load(f, cls=JSONWithCommentsDecoder)
 
   expected_files = set()
@@ -70,9 +71,9 @@ def main():
         replaces = patch.get("replaces", {})
         for replace in replaces.keys():
           value = replaces[replace]
-          with open(output_file, 'r') as f:
+          with open(output_file, 'r', encoding='utf-8') as f:
             content = f.read()
-          with open(output_file, 'w') as f:
+          with open(output_file, 'w', encoding='utf-8') as f:
             f.write(content.replace(replace, value))
         expected_files.add(output_file)
     elif patch.get("type") == "local":
@@ -89,11 +90,11 @@ def main():
       replaces = patch.get("replaces", {})
       for replace in replaces.keys():
         value = replaces[replace]
-        with open(output_file, 'r') as f:
+        with open(output_file, 'r', encoding='utf-8') as f:
           content = f.read()
         if replace not in content:
           die(f"Replace string '{replace}' not found in {output_file}")
-        with open(output_file, 'w') as f:
+        with open(output_file, 'w', encoding='utf-8') as f:
           f.write(content.replace(replace, value))
       expected_files.add(output_file)
     else:

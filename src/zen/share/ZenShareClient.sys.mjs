@@ -63,6 +63,7 @@ export class ZenShareError extends Error {
 class nsZenShareClient {
   #validatorPromise = null;
   #cacheFile = null;
+  #cachePromise = null;
 
   get #baseUrl() {
     return lazy.gBaseUrl;
@@ -247,15 +248,22 @@ class nsZenShareClient {
     ).join("");
   }
 
-  async #cache() {
-    if (!this.#cacheFile) {
-      this.#cacheFile = new lazy.JSONFile({
-        path: PathUtils.join(PathUtils.profileDir, CACHE_FILE),
+  #cache() {
+    if (!this.#cachePromise) {
+      this.#cachePromise = (async () => {
+        const file = new lazy.JSONFile({
+          path: PathUtils.join(PathUtils.profileDir, CACHE_FILE),
+        });
+        await file.load();
+        file.data.shares ??= {};
+        this.#cacheFile = file;
+        return file;
+      })().catch(e => {
+        this.#cachePromise = null;
+        throw e;
       });
-      await this.#cacheFile.load();
-      this.#cacheFile.data.shares ??= {};
     }
-    return this.#cacheFile;
+    return this.#cachePromise;
   }
 
   // Drops expired links and keeps only the newest entries.

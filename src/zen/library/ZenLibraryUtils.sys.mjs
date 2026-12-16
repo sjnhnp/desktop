@@ -217,11 +217,13 @@ export function downloadString(id, args) {
  * @returns {string} The joined status.
  */
 export function joinDownloadStatus(...parts) {
-  return parts
-    .filter(Boolean)
-    .reduce((start, end) =>
-      downloadString("downloads-status-separator", { start, end })
-    );
+  const nonEmpty = parts.filter(Boolean);
+  if (!nonEmpty.length) {
+    return "";
+  }
+  return nonEmpty.reduce((start, end) =>
+    downloadString("downloads-status-separator", { start, end })
+  );
 }
 
 /**

@@ -14,8 +14,14 @@ export class ZenModsMarketplaceParent extends JSWindowActorParent {
   async receiveMessage(message) {
     switch (message.name) {
       case "ZenModsMarketplace:InstallMod": {
-        const modId = message.data.modId;
+        const modId = message.data?.modId;
+        if (!this.modsManager.isValidModId(modId)) {
+          break;
+        }
         const mod = await this.modsManager.requestMod(modId);
+        if (!mod || !this.modsManager.isValidModId(mod.id)) {
+          break;
+        }
 
         console.warn(`[ZenModsMarketplaceParent]: Installing mod ${mod.id}`);
 
@@ -30,7 +36,10 @@ export class ZenModsMarketplaceParent extends JSWindowActorParent {
         break;
       }
       case "ZenModsMarketplace:UninstallMod": {
-        const modId = message.data.modId;
+        const modId = message.data?.modId;
+        if (!this.modsManager.isValidModId(modId)) {
+          break;
+        }
         console.warn(`[ZenModsMarketplaceParent]: Uninstalling mod ${modId}`);
 
         const mods = await this.modsManager.getMods();

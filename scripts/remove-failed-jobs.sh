@@ -3,18 +3,24 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-gh_bulk_delete_workflow_runs() {
-  local repo=zen-browser/$1
+set -euo pipefail
 
-  # Ensure the repo argument is provided
+gh_bulk_delete_workflow_runs() {
+  local repo="${1:-}"
+
   if [[ -z "$repo" ]]; then
-    echo "Usage: gh_bulk_delete_workflow_runs <repo>"
+    repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)
+  elif [[ "$repo" != */* ]]; then
+    repo="sjnhnp/$repo"
+  fi
+
+  if [[ -z "$repo" ]]; then
+    echo "Usage: $0 [owner/repo]" >&2
     return 1
   fi
 
-  # Fetch workflow runs that are cancelled, failed, or timed out
   local runs
-  runs=$(gh api repos/$repo/actions/runs --paginate \
+  runs=$(gh api "repos/${repo}/actions/runs" --paginate \
     | jq -r '.workflow_runs[] |
     select(.conclusion == "cancelled" or
       .conclusion == "failure" or
@@ -26,23 +32,20 @@ gh_bulk_delete_workflow_runs() {
     return 0
   fi
 
-  # Loop through each run and delete it
   while IFS= read -r run; do
-    echo "Attempting to delete run: https://github.com/$repo/actions/runs/$run"
+    [ -n "$run" ] || continue
+    echo "Attempting to delete run: https://github.com/${repo}/actions/runs/${run}"
 
-    # Perform the deletion
-    if gh api -X DELETE repos/$repo/actions/runs/$run --silent; then
+    if gh api -X DELETE "repos/${repo}/actions/runs/${run}" --silent; then
       echo "Successfully deleted run: $run"
     else
       echo "Error deleting run: $run" >&2
     fi
 
-    # Optional delay to avoid hitting API rate limits
     sleep 1
   done <<< "$runs"
 
   echo "Completed deletion process for workflow runs in $repo."
 }
 
-# Execute the function with the provided argument
-gh_bulk_delete_workflow_runs "$1"
+gh_bulk_delete_workflow_runs "${1:-}"

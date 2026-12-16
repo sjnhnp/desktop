@@ -179,7 +179,9 @@ class nsZenUIManager {
     }
     return new Promise(resolve => {
       const animation = element.animate(keyframes, ...args);
-      animation.onfinish = () => resolve();
+      const done = () => resolve();
+      animation.onfinish = done;
+      animation.oncancel = done;
     });
   }
 

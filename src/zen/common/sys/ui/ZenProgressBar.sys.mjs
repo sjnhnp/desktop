@@ -45,6 +45,9 @@ export class ZenProgressBar extends ZenUIComponent {
       const container = this.window.gZenLittleWindow
         ? this.window.document.querySelector("#urlbar .urlbar-input-box")
         : this.window.document.getElementById(this.#loadingTab.linkedPanel);
+      if (!container?.firstChild) {
+        return null;
+      }
       container.firstChild.before(this.#element);
       this.window.gZenUIManager.elementAnimate(
         this.#element,
@@ -109,17 +112,33 @@ export class ZenProgressBar extends ZenUIComponent {
       .then(callback);
   }
 
+  uninit() {
+    if (this.#longLoadTimer) {
+      this.window.clearTimeout(this.#longLoadTimer);
+      this.#longLoadTimer = null;
+    }
+    this.#element?.remove();
+    this.#element = null;
+    this.#loadingTab = null;
+  }
+
   #showProgressBar(aTab) {
     if (this.#loadingTab === aTab) {
       return;
     }
-    if (this.#element) {
-      return;
+    if (this.#longLoadTimer) {
+      this.window.clearTimeout(this.#longLoadTimer);
+      this.#longLoadTimer = null;
     }
     let { promise, resolve } = Promise.withResolvers();
     this.#promise = promise;
     this.#loadingTab = aTab;
     const progressBar = this.#progressBar;
+    if (!progressBar) {
+      this.#loadingTab = null;
+      resolve();
+      return;
+    }
     progressBar.removeAttribute("fade-out");
     progressBar.removeAttribute("long-load");
     this.#longLoadTimer = this.window.setTimeout(() => {

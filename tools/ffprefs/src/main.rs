@@ -158,6 +158,7 @@ fn load_preferences() -> Vec<Preference> {
     let config_path = get_config_path();
     let mut pref_files = Vec::new();
     get_prefs_files_recursively(&config_path, &mut pref_files);
+    pref_files.sort();
     for file_path in pref_files {
         let content = fs::read_to_string(&file_path).expect("Failed to read file");
         let mut parsed_prefs: Vec<Preference> =
@@ -236,8 +237,8 @@ fn get_dynamic_pref(pref: &Preference) -> String {
         // that will be replaced later, so we do not include it in the pref definition.
         return get_pref_with_condition(
             &format!(
-                "pref(\"{}\", true);\n#else\npref(\"{}\", false);\n",
-                pref.name, pref.name
+                "pref(\"{}\", true{});\n#else\npref(\"{}\", false{});\n",
+                pref.name, third_arg, pref.name, third_arg
             ),
             &get_condition_string(&pref.condition),
         );

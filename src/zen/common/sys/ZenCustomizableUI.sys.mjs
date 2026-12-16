@@ -311,8 +311,8 @@ export const ZenCustomizableUI = new (class {
   }
 
   #moveWindowButtons(window) {
-    const windowControls = window.document.getElementsByClassName(
-      "titlebar-buttonbox-container"
+    const windowControls = Array.from(
+      window.document.getElementsByClassName("titlebar-buttonbox-container")
     );
     const toolboxIcons = window.document.getElementById(
       "zen-sidebar-top-buttons-customization-target"

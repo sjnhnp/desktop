@@ -594,6 +594,12 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
   onTextureHandlerMouseDown(event) {
     this._textureMoved = false;
     event.preventDefault();
+    if (this._onTextureMouseMove) {
+      document.removeEventListener("mousemove", this._onTextureMouseMove);
+    }
+    if (this._onTextureMouseUp) {
+      document.removeEventListener("mouseup", this._onTextureMouseUp);
+    }
     this._onTextureMouseMove = this.onTextureMouseMove.bind(this);
     this._onTextureMouseUp = this.onTextureMouseUp.bind(this);
     document.addEventListener("mousemove", this._onTextureMouseMove);
@@ -661,6 +667,17 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
     document.removeEventListener("mouseup", this._onDotMouseUp);
     themePicker.removeEventListener("mousedown", this._onDotMouseDown);
     themePicker.removeEventListener("click", this._onThemePickerClick);
+    if (this._onTextureMouseMove) {
+      document.removeEventListener("mousemove", this._onTextureMouseMove);
+      this._onTextureMouseMove = null;
+    }
+    if (this._onTextureMouseUp) {
+      document.removeEventListener("mouseup", this._onTextureMouseUp);
+      this._onTextureMouseUp = null;
+    }
+    this.dragging = false;
+    this.draggedDot?.classList.remove("dragging");
+    this.draggedDot = null;
     this._onDotMouseMove = null;
     this._onDotMouseUp = null;
     this._onDotMouseDown = null;
@@ -749,7 +766,7 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
     const radius = (rect.width - padding) / 2;
     const [hue, saturation] = this.rgbToHsl(r, g, b);
     const angle = (hue / 360) * 2 * Math.PI; // Convert to radians
-    const normalizedSaturation = saturation / 100; // Convert to [0, 1]
+    const normalizedSaturation = saturation; // Already in [0, 1]
     const x =
       centerX + radius * normalizedSaturation * Math.cos(angle) - padding;
     const y =
@@ -1049,7 +1066,7 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
         let harmony = colorHarmonies.find(h => h.angles.length === numDots);
         // If we are coming from 3 analogous dots, we should now go to singleAnalogous if
         // there are 2 dots left
-        if (harmony.type === "analogous" && numDots === 1) {
+        if (harmony?.type === "analogous" && numDots === 1) {
           harmony = colorHarmonies.find(h => h.type === "singleAnalogous");
         }
         return harmony;
@@ -1088,10 +1105,11 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
       dots.length + (action === "add" ? 1 : action === "remove" ? -1 : 0),
       this.dots
     );
-    this.useAlgo = harmonyAngles.type;
     if (!harmonyAngles || harmonyAngles.angles.length === 0) {
+      this.useAlgo = harmonyAngles?.type ?? "";
       return dots;
     }
+    this.useAlgo = harmonyAngles.type;
 
     let primaryDot = dots.find(dot => dot.ID === 0);
     if (!primaryDot) {
@@ -1444,6 +1462,9 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
       const relativeY = pixelY - rect.top;
 
       const draggedDot = this.dots.find(dot => dot.element === this.draggedDot);
+      if (!draggedDot) {
+        return;
+      }
       draggedDot.element.style.left = `${relativeX}px`;
       draggedDot.element.style.top = `${relativeY}px`;
       draggedDot.position = {
@@ -2118,7 +2139,7 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
         let opacity = browser.gZenThemePicker.currentOpacity;
         const svg = browser.gZenThemePicker.sliderWavePath;
         /* eslint-disable no-unused-vars */
-        const [_, secondStop, thirdStop] = document.querySelectorAll(
+        const [_, secondStop, thirdStop] = browser.document.querySelectorAll(
           "#PanelUI-zen-gradient-generator-slider-wave-gradient stop"
         );
         // Opacity can only be between lazy.MIN_OPACITY to lazy.MAX_OPACITY. Make opacity relative to that range
@@ -2193,7 +2214,7 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
       // Dont show when hidden
       if (textureWrapperWidth) {
         // rotate and trasnform relative to the wrapper width depending on the texture value
-        let textureValue = this.currentTexture;
+        let textureValue = browser.gZenThemePicker.currentTexture;
         let textureHandler = browser.gZenThemePicker._textureHandler;
         let rotation = textureValue * 360 - 90;
         textureHandler.style.transform = `rotate(${rotation + 90}deg)`;
@@ -2468,17 +2489,21 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
         );
         const isPrimary = dot.classList.contains("primary");
 
-        if (color === "undefined") {
+        if (!color || color === "undefined") {
           return null;
         }
         const isCustom = dot.classList.contains("custom");
+        const parsedColor = isCustom ? color : color.match(/\d+/g)?.map(Number);
+        if (!parsedColor) {
+          return null;
+        }
         const algorithm = this.useAlgo;
         const position =
           dot.getAttribute("data-position") &&
           JSON.parse(dot.getAttribute("data-position"));
         const type = dot.getAttribute("data-type");
         return {
-          c: isCustom ? color : color.match(/\d+/g).map(Number),
+          c: parsedColor,
           isCustom,
           algorithm,
           isPrimary,

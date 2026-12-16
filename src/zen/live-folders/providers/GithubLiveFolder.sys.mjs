@@ -199,7 +199,7 @@ export class nsGithubLiveFolderProvider extends nsZenLiveFolderProvider {
           title,
           subtitle: lazy.authorName(author),
           icon: "chrome://browser/content/zen-images/favicons/github.svg",
-          url: new URL(titles[i].href, this.state.url),
+          url: new URL(titles[i].getAttribute("href"), this.state.url).href,
           id: `${repo}${idMatch}`,
         });
       }

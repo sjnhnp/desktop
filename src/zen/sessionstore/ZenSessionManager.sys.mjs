@@ -822,9 +822,10 @@ export class nsZenSessionManager {
         if (!this.#shouldCollectTab(tabData)) {
           continue;
         }
-        const kept = tabIdRelationMap.get(tabData.zenSyncId);
+        const key = tabData.zenSyncId || tabData;
+        const kept = tabIdRelationMap.get(key);
         if (!kept || this.#isBetterTabData(tabData, kept)) {
-          tabIdRelationMap.set(tabData.zenSyncId, tabData);
+          tabIdRelationMap.set(key, tabData);
         }
       }
     }

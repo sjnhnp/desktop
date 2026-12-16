@@ -42,11 +42,15 @@ class nsZenWorkspaceIcons extends MozXULElement {
       this.isReorderMode = false;
       dragStart = e[clientPos];
       draggedTab = target;
+      this._cleanupActiveDrag?.();
       draggedTab.setAttribute("dragged", "true");
 
       e.stopPropagation();
 
       const mouseMoveHandler = moveEvent => {
+        if (!draggedTab) {
+          return;
+        }
         if (Math.abs(moveEvent[clientPos] - dragStart) > 5) {
           this.isReorderMode = true;
         }
@@ -86,6 +90,12 @@ class nsZenWorkspaceIcons extends MozXULElement {
       const mouseUpHandler = () => {
         document.removeEventListener("mousemove", mouseMoveHandler);
         document.removeEventListener("mouseup", mouseUpHandler);
+        this._cleanupActiveDrag = null;
+
+        if (!draggedTab) {
+          this.isReorderMode = false;
+          return;
+        }
 
         draggedTab.removeAttribute("dragged");
 
@@ -98,6 +108,7 @@ class nsZenWorkspaceIcons extends MozXULElement {
         this.isReorderMode = false;
       };
 
+      this._cleanupActiveDrag = mouseUpHandler;
       document.addEventListener("mousemove", mouseMoveHandler);
       document.addEventListener("mouseup", mouseUpHandler);
     });

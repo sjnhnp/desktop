@@ -506,7 +506,9 @@ export class ZenIntegrationsUI extends ZenUIComponent {
       event.target.closest("[data-meeting-action]")?.dataset.meetingAction
     ) {
       case "join":
-        this.window.openTrustedLinkIn(item.meetUrl, "tab");
+        if (/^https?:\/\//i.test(item.meetUrl || "")) {
+          this.window.openTrustedLinkIn(item.meetUrl, "tab");
+        }
         return;
       case "dismiss":
         retiredMeetings.add(row.dataset.key);
@@ -1006,7 +1008,7 @@ export class ZenIntegrationsUI extends ZenUIComponent {
       }
       case "join": {
         const item = this.#itemFor(element);
-        if (item?.meetUrl) {
+        if (item?.meetUrl && /^https?:\/\//i.test(item.meetUrl)) {
           this.hide();
           this.window.openTrustedLinkIn(item.meetUrl, "tab");
         }

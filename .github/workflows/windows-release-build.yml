@@ -54,8 +54,7 @@ on:
 jobs:
   windows-build:
     name: Build Windows - ${{ matrix.arch }}
-    # aarch64 does not need full 16x, and we also dont use full LTO when generating GPO
-    runs-on: ${{ (inputs.release-branch == 'release' && !inputs.generate-pgo && matrix.arch == 'x86_64') && 'blacksmith-16vcpu-ubuntu-2404' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: ubuntu-24.04
     env:
       SCCACHE_GHA_ENABLED: ${{ inputs.use-sccache && 'true' || 'false' }}
       CARGO_TERM_COLOR: always
@@ -76,10 +75,10 @@ jobs:
         uses: actions/checkout@v5
         with:
           submodules: recursive
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
 
       - name: Setup Node.js
-        uses: useblacksmith/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version-file: ".nvmrc"
           cache: npm
@@ -91,7 +90,7 @@ jobs:
           disable_annotations: true
 
       - name: Expose actions cache variables
-        uses: actions/github-script@v6
+        uses: actions/github-script@v7
         with:
           script: |
             core.exportVariable('ACTIONS_CACHE_URL', process.env['ACTIONS_CACHE_URL'])
@@ -109,7 +108,10 @@ jobs:
           sudo apt-get install -y python3 python3-pip dos2unix yasm nasm build-essential libgtk2.0-dev libpython3-dev m4 uuid libasound2-dev libcurl4-openssl-dev libdbus-1-dev libdrm-dev libdbus-glib-1-dev libgtk-3-dev libpulse-dev libx11-xcb-dev libxt-dev xvfb lld llvm --fix-missing
 
       - name: Load Surfer CI setup
-        run: npm run surfer -- ci --brand ${{ inputs.release-branch }} --display-version ${{ inputs.build-version }}
+        env:
+          RELEASE_BRANCH: ${{ inputs.release-branch }}
+          BUILD_VERSION: ${{ inputs.build-version }}
+        run: npm run surfer -- ci --brand "$RELEASE_BRANCH" --display-version "$BUILD_VERSION"
 
       - name: Download Firefox and dependencies
         if: ${{ !((inputs.generate-pgo || inputs.cs-pgo == 'generate') && matrix.arch == 'aarch64') }}
@@ -119,7 +121,7 @@ jobs:
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 5
         id: cache-win-cross
-        uses: useblacksmith/cache@v5
+        uses: actions/cache@v4
         with:
           path: ${HOME}/win-cross
           key: win-cross
@@ -130,8 +132,8 @@ jobs:
           set -x
           mkdir -p ~/win-cross
           cd engine/
-          sudo apt-get -o Acquire::Retries=3 install python3-launchpadlib
-          sudo add-apt-repository ppa:savoury1/backports
+          sudo apt-get -o Acquire::Retries=3 install -y python3-launchpadlib
+          sudo add-apt-repository -y ppa:savoury1/backports
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y python3-pip autoconf \
             autoconf2.13 \
@@ -209,8 +211,6 @@ jobs:
           ls ~/.mozbuild/clang/lib/clang/
           echo "export LIB=\"$(cd ~/.mozbuild/clang/lib/clang/* && cd lib/windows && pwd)\"" >> ../configs/common/mozconfig
           cat ../configs/common/mozconfig
-          sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get install dos2unix
           ls ~/win-cross/wine || true
           ls ~/win-cross/vs2026 || true
 
@@ -271,26 +271,28 @@ jobs:
           ZEN_SAFEBROWSING_API_KEY: ${{ secrets.ZEN_SAFEBROWSING_API_KEY }}
           ZEN_MOZILLA_API_KEY: ${{ secrets.ZEN_MOZILLA_API_KEY }}
           ZEN_GOOGLE_CALENDAR_API_KEY: ${{ secrets.ZEN_GOOGLE_CALENDAR_API_KEY }}
-          # Firefox doesn't support location service for Windows
-          # ZEN_GOOGLE_LOCATION_SERVICE_API_KEY: ${{ secrets.ZEN_GOOGLE_LOCATION_SERVICE_API_KEY }}
+          GENERATE_PGO: ${{ inputs.generate-pgo }}
+          CS_PGO: ${{ inputs.cs-pgo }}
+          DISABLE_PGO: ${{ inputs.disable-pgo }}
+          INPUT_MOZ_BUILD_DATE: ${{ inputs.MOZ_BUILD_DATE }}
         run: |
           set -x
           dos2unix configs/windows/mozconfig
           export SURFER_PLATFORM="win32"
           export ZEN_CROSS_COMPILING=1
-          if test ${{ inputs.generate-pgo }} = true; then
+          if [ "$GENERATE_PGO" = "true" ]; then
             export ZEN_GA_GENERATE_PROFILE=1
           fi
-          if test "${{ inputs.cs-pgo }}" = "generate"; then
+          if [ "$CS_PGO" = "generate" ]; then
             export ZEN_GA_CS_GENERATE_PROFILE=1
-          elif test "${{ inputs.cs-pgo }}" = "use"; then
+          elif [ "$CS_PGO" = "use" ]; then
             export ZEN_GA_CS_USE_PROFILE=1
           fi
-          if test ${{ inputs.disable-pgo }} = true; then
+          if [ "$DISABLE_PGO" = "true" ]; then
             export ZEN_GA_DISABLE_PGO=1
           fi
-          if [[ -n ${{ inputs.MOZ_BUILD_DATE }} ]];then
-            export MOZ_BUILD_DATE=${{ inputs.MOZ_BUILD_DATE }}
+          if [ -n "$INPUT_MOZ_BUILD_DATE" ]; then
+            export MOZ_BUILD_DATE="$INPUT_MOZ_BUILD_DATE"
           fi
           bash .github/workflows/src/release-build.sh
 
@@ -326,7 +328,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: ${{ (inputs.generate-pgo || inputs.cs-pgo == 'generate') && matrix.arch == 'x86_64' }}
         with:
-          retention-days: 2
+          retention-days: 1
           name: ${{ matrix.arch == 'aarch64' && 'arm64' || matrix.arch }}-${{ inputs.profile-data-path-archive }}
           path: ./zen.win64-pgo-stage-1.zip
 
@@ -334,12 +336,12 @@ jobs:
         uses: actions/upload-artifact@v4
         if: ${{ inputs.cs-pgo == 'generate' && matrix.arch == 'x86_64' }}
         with:
-          retention-days: 2
+          retention-days: 1
           name: windows-base-profdata-${{ matrix.arch == 'aarch64' && 'arm64' || matrix.arch }}
           path: ~/artifact/merged.profdata
 
       - name: Remove unnecessary files from obj
-        if: ${{ !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
+        if: ${{ github.repository == 'zen-browser/desktop' && inputs.release-branch == 'release' && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
         run: |
           set -x
           mkdir obj-${{ matrix.arch }}-pc-windows-msvc/
@@ -354,33 +356,41 @@ jobs:
           cp -r --no-dereference engine/obj-${{ matrix.arch }}-pc-windows-msvc/* obj-${{ matrix.arch }}-pc-windows-msvc/ || true
 
       - name: Upload dist object
-        if: ${{ !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
+        if: ${{ github.repository == 'zen-browser/desktop' && inputs.release-branch == 'release' && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 2
+          retention-days: 1
           name: windows-x64-obj-${{ matrix.arch == 'aarch64' && 'arm64' || matrix.arch }}
           path: obj-${{ matrix.arch }}-pc-windows-msvc
 
-      - name: Upload artifact (if Twilight branch, installer)
-        if: ${{ inputs.release-branch == 'twilight' && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
+      - name: Stage Windows installer for release
+        if: ${{ (github.repository != 'zen-browser/desktop' || inputs.release-branch == 'twilight') && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
-          name: zen.installer${{ matrix.arch == 'aarch64' && '-arm64' ||  '' }}.exe
+          retention-days: 1
+          name: zen.installer${{ matrix.arch == 'aarch64' && '-arm64' || '' }}.exe
           path: ./zen.installer${{ matrix.arch == 'aarch64' && '-arm64' || '' }}.exe
 
-      - name: Upload artifact (if Twilight branch, .mar)
-        if: ${{ inputs.release-branch == 'twilight' && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
+      - name: Stage Windows portable zip for release
+        if: ${{ (github.repository != 'zen-browser/desktop' || inputs.release-branch == 'twilight') && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
+          retention-days: 1
+          name: zen.win-${{ matrix.arch == 'aarch64' && 'arm64' || matrix.arch }}.zip
+          path: ./zen.win-${{ matrix.arch == 'aarch64' && 'arm64' || matrix.arch }}.zip
+
+      - name: Stage Windows .mar for release
+        if: ${{ (github.repository != 'zen-browser/desktop' || inputs.release-branch == 'twilight') && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 1
           name: windows${{ matrix.arch == 'aarch64' && '-arm64' || '' }}.mar
           path: ./windows${{ matrix.arch == 'aarch64' && '-arm64' || '' }}.mar
 
-      - name: Upload artifact (if Twilight branch, update manifests)
-        if: ${{ inputs.release-branch == 'twilight' && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
+      - name: Stage Windows update manifests for release
+        if: ${{ (github.repository != 'zen-browser/desktop' || inputs.release-branch == 'twilight') && !inputs.generate-pgo && inputs.cs-pgo != 'generate' }}
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
+          retention-days: 1
           name: windows_update_manifest_${{ matrix.arch == 'aarch64' && 'arm64' || matrix.arch }}
           path: ./dist/update

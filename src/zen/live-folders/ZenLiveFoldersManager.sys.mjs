@@ -478,7 +478,11 @@ class nsZenLiveFoldersManager extends nsZenProviderManager {
       })
       .map(item => {
         try {
-          const tab = this.window.gBrowser.addTrustedTab(item.url, {
+          const parsedUri = Services.io.newURI(String(item.url));
+          if (!parsedUri.schemeIs("http") && !parsedUri.schemeIs("https")) {
+            return null;
+          }
+          const tab = this.window.gBrowser.addTrustedTab(parsedUri.spec, {
             createLazyBrowser: true,
             inBackground: true,
             skipAnimation: true,

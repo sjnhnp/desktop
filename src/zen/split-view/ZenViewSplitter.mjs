@@ -361,7 +361,7 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
     }
     var dt = event.dataTransfer;
     var draggedTab;
-    if (dt.mozTypesAt(0)[0] == TAB_DROP_TYPE) {
+    if (dt.mozItemCount && dt.mozTypesAt(0)[0] == TAB_DROP_TYPE) {
       // tab copy or move
       draggedTab = dt.mozGetDataAt(TAB_DROP_TYPE, 0);
       // not our drop then
@@ -433,13 +433,17 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
     if (!this._dndElement) {
       const originalDNDArgs =
         gBrowser.tabContainer.tabDragAndDrop.originalDragImageArgs;
-      requestAnimationFrame(() => {
-        dt.updateDragImage(
-          this.#getDragImageForSplit(draggedTab),
-          originalDNDArgs[1],
-          originalDNDArgs[2]
-        );
-      });
+      if (originalDNDArgs.length >= 3) {
+        const offsetX = originalDNDArgs[1];
+        const offsetY = originalDNDArgs[2];
+        requestAnimationFrame(() => {
+          dt.updateDragImage(
+            this.#getDragImageForSplit(draggedTab),
+            offsetX,
+            offsetY
+          );
+        });
+      }
       gBrowser.tabContainer.tabDragAndDrop.clearDragOverVisuals();
     }
     const oldTab = this._lastOpenedTab;
@@ -602,9 +606,11 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
     const side = this.fakeBrowser.getAttribute("side");
     this._lastOpenedTab = gBrowser.selectedTab;
     this._draggingTab = null;
-    event.dataTransfer.updateDragImage(
-      ...gBrowser.tabContainer.tabDragAndDrop.originalDragImageArgs
-    );
+    const originalArgs =
+      gBrowser.tabContainer.tabDragAndDrop.originalDragImageArgs;
+    if (originalArgs.length) {
+      event.dataTransfer.updateDragImage(...originalArgs);
+    }
     this._canDrop = false;
     let animateTabBox = null;
     let animateFakeBrowser = null;
@@ -721,7 +727,7 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
       return;
     }
     if (node && node.children) {
-      node.children.forEach(c => this._removeNodeSplitters(c));
+      node.children.forEach(c => this._removeNodeSplitters(c, recursive));
     }
   }
 
@@ -798,6 +804,7 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
       "dragstart",
       this.onBrowserDragStart
     );
+    this.tabBrowserPanel.removeEventListener("dragend", this.onBrowserDragEnd);
     this.tabBrowserPanel.removeEventListener(
       "dragover",
       this.onBrowserDragOver
@@ -808,9 +815,8 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
       this.disableTabRearrangeView
     );
     window.removeEventListener("keydown", this.disableTabRearrangeView);
-    const browsers = this._data[this.rearrangeViewView].tabs.map(
-      t => t.linkedBrowser
-    );
+    const browsers =
+      this._data[this.rearrangeViewView]?.tabs?.map(t => t.linkedBrowser) ?? [];
     browsers.forEach(b => {
       b.style.pointerEvents = "";
       b.style.opacity = "";
@@ -1442,6 +1448,10 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
   onLocationChange(browser) {
     this.disableTabRearrangeView();
     let tab = window.gBrowser.getTabForBrowser(browser);
+    if (!tab) {
+      this._maybeRemoveFakeBrowser();
+      return;
+    }
     const ignoreSplit = tab.hasAttribute("zen-dont-split-glance");
     tab.removeAttribute("zen-dont-split-glance");
     let isGlanceTab = false;
@@ -1463,7 +1473,7 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
     }
     this._maybeRemoveFakeBrowser();
     {
-      const shouldDisableEmptySplits = tab.hasAttribute("zen-empty-tab");
+      const shouldDisableEmptySplits = !!tab?.hasAttribute("zen-empty-tab");
       const command = document.getElementById("cmd_zenNewEmptySplit");
       if (shouldDisableEmptySplits) {
         command.setAttribute("disabled", "true");
@@ -2416,13 +2426,12 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
       // zenModeActive allow us to avoid setting docShellisActive to false later on,
       // see browser-custom-elements.js's patch
       tab.linkedBrowser.zenModeActive = active;
-      if (!active && tab === gBrowser.selectedTab) {
-        continue;
-      }
-      try {
-        tab.linkedBrowser.docShellIsActive = active;
-      } catch (e) {
-        console.error(e);
+      if (active || tab !== gBrowser.selectedTab) {
+        try {
+          tab.linkedBrowser.docShellIsActive = active;
+        } catch (e) {
+          console.error(e);
+        }
       }
       const browser = tab.linkedBrowser.closest(".browserSidebarContainer");
       if (active) {
@@ -2943,9 +2952,8 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
         group.setAttribute("split-view-group", "true");
         this.#ensureUnloadButton(group);
         if (!groupData?.layoutTree) {
-          this.splitTabs(group.tabs, group.gridType);
-          delete this._sessionRestoring;
-          return;
+          this.splitTabs(group.tabs, groupData.gridType, -1);
+          continue;
         }
 
         const restoredTabs = new Set();

@@ -23,9 +23,10 @@ static NSRunningApplication* sPreviousApplication = nil;
               usingBlock:^(NSNotification* aNotification) {
                 NSRunningApplication* application =
                     aNotification.userInfo[NSWorkspaceApplicationKey];
-                if (application.processIdentifier != getpid()) {
+                if (application && application.processIdentifier != getpid()) {
+                  [application retain];
                   [sPreviousApplication release];
-                  sPreviousApplication = [application retain];
+                  sPreviousApplication = application;
                 }
               }];
 }

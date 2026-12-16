@@ -150,22 +150,21 @@ class nsZenEmojiPicker extends nsZenDOMOperatedFeature {
   #onSearchInput(event) {
     const input = event.target;
     const value = input.value.trim().toLowerCase();
-    // search for emojis.tags and order by emojis.order
-    const filteredEmojis = this.#emojis
-      .filter(emoji => {
-        return emoji.tags.some(tag => tag.toLowerCase().includes(value));
-      })
-      .sort((a, b) => a.order - b.order);
+    // Build O(1) lookup map of matching emojis to their sort order
+    const matchingOrders = new Map();
+    for (const emoji of this.#emojis) {
+      if (emoji.tags.some(tag => tag.toLowerCase().includes(value))) {
+        const existingOrder = matchingOrders.get(emoji.emoji);
+        if (existingOrder === undefined || emoji.order < existingOrder) {
+          matchingOrders.set(emoji.emoji, emoji.order);
+        }
+      }
+    }
     for (const button of this.emojiList.children) {
-      const buttonEmoji = button.getAttribute("label");
-      const emojiObject = filteredEmojis.find(
-        emoji => emoji.emoji === buttonEmoji
-      );
-      if (emojiObject) {
-        button.hidden = !emojiObject.tags.some(tag =>
-          tag.toLowerCase().includes(value)
-        );
-        button.style.order = emojiObject.order;
+      const order = matchingOrders.get(button.getAttribute("label"));
+      if (order !== undefined) {
+        button.hidden = false;
+        button.style.order = order;
       } else {
         button.hidden = true;
       }
@@ -239,8 +238,8 @@ class nsZenEmojiPicker extends nsZenDOMOperatedFeature {
     this.#hasSelection = false;
     this.#lastSelectedEmoji = null;
 
-    this.#anchor.removeAttribute("zen-emoji-open");
-    this.#anchor.parentElement.removeAttribute("zen-emoji-open");
+    this.#anchor?.removeAttribute("zen-emoji-open");
+    this.#anchor?.parentElement?.removeAttribute("zen-emoji-open");
     this.#anchor = null;
   }
 

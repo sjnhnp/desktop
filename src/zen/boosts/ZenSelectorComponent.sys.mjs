@@ -656,7 +656,7 @@ export class SelectorComponent {
       if (currentElement && currentElement.parentNode) {
         pathArray.push(" > ");
         pathArray.push(getIdentification(currentElement.parentNode, 0));
-        const tempBuild = build(pathArray);
+        let tempBuild = build(pathArray);
 
         while (
           tempBuild &&
@@ -664,9 +664,13 @@ export class SelectorComponent {
           isValidNode(currentElement.parentNode)
         ) {
           currentElement = currentElement.parentNode;
+          if (currentElement.parentNode?.nodeType !== Node.ELEMENT_NODE) {
+            break;
+          }
           pathArray.push(" > ");
           pathArray.push(nthChild(currentElement.parentNode));
           pathArray.push(getIdentification(currentElement.parentNode, 0));
+          tempBuild = build(pathArray);
         }
       }
     };

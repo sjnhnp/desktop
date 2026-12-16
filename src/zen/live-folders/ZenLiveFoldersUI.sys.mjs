@@ -72,7 +72,7 @@ export class ZenLiveFoldersUI extends ZenUIComponent {
       return;
     }
 
-    for (const { itemId, label } of liveFolder.tabsState) {
+    for (const { itemId, label } of liveFolder.tabsState || []) {
       const tab = folder.tabs.find(
         t => t.getAttribute("zen-live-folder-item-id") === itemId
       );
@@ -196,31 +196,33 @@ export class ZenLiveFoldersUI extends ZenUIComponent {
       const popup = optionsElement.querySelector("menupopup");
       const liveFolder = lazy.ZenLiveFoldersManager.getFolder(folder.id);
 
-      const contextMenuItems = [
-        {
-          key: "lastFetched",
-          l10nId:
-            liveFolder.state.lastErrorId || "zen-live-folder-last-fetched",
-          l10nArgs: { time: this.#timeAgo(liveFolder.state.lastFetched) },
-          disabled: true,
-        },
-        {
-          key: "setInterval",
-          l10nId: "zen-live-folder-option-fetch-interval",
-          options: this.#intervalOptions(liveFolder),
-        },
-        {
-          key: "refresh",
-          l10nId: "zen-live-folder-refresh",
-        },
-        { type: "separator" },
-        ...liveFolder.options,
-      ];
+      if (liveFolder) {
+        const contextMenuItems = [
+          {
+            key: "lastFetched",
+            l10nId:
+              liveFolder.state.lastErrorId || "zen-live-folder-last-fetched",
+            l10nArgs: { time: this.#timeAgo(liveFolder.state.lastFetched) },
+            disabled: true,
+          },
+          {
+            key: "setInterval",
+            l10nId: "zen-live-folder-option-fetch-interval",
+            options: this.#intervalOptions(liveFolder),
+          },
+          {
+            key: "refresh",
+            l10nId: "zen-live-folder-refresh",
+          },
+          { type: "separator" },
+          ...liveFolder.options,
+        ];
 
-      popup.innerHTML = "";
+        popup.innerHTML = "";
 
-      this.#appendOptions(popup, contextMenuItems, folder.id);
-      hidden = false;
+        this.#appendOptions(popup, contextMenuItems, folder.id);
+        hidden = false;
+      }
     }
 
     optionsElement.hidden = hidden;

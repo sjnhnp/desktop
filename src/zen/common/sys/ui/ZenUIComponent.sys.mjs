@@ -18,6 +18,8 @@
 export class ZenUIComponent {
   #window = null;
   #eventListeners = new Set();
+  #listeningProgress = false;
+  #listeningTabsProgress = false;
 
   /**
    * Category manager entry point. Creates and initializes the component for
@@ -37,6 +39,22 @@ export class ZenUIComponent {
     this.#window.addEventListener("unload", () => {
       if (typeof this.uninit === "function") {
         this.uninit();
+      }
+      if (this.#listeningProgress) {
+        try {
+          this.#window.gBrowser?.removeProgressListener(this);
+        } catch {
+          // Already removed by uninit
+        }
+        this.#listeningProgress = false;
+      }
+      if (this.#listeningTabsProgress) {
+        try {
+          this.#window.gBrowser?.removeTabsProgressListener(this);
+        } catch {
+          // Already removed by uninit
+        }
+        this.#listeningTabsProgress = false;
       }
       for (const { type, options } of this.#eventListeners) {
         this.#window.removeEventListener(type, this, options);
@@ -70,10 +88,12 @@ export class ZenUIComponent {
 
   listenBrowserTabsProgress() {
     this.#window.gBrowser.addTabsProgressListener(this);
+    this.#listeningTabsProgress = true;
   }
 
   listenBrowserProgress() {
     this.#window.gBrowser.addProgressListener(this);
+    this.#listeningProgress = true;
   }
 
   handleEvent(event) {

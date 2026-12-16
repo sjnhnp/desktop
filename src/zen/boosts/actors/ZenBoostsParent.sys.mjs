@@ -139,28 +139,29 @@ export class ZenBoostsParent extends JSWindowActorParent {
       }
       case "ZenBoost:ZapSelector": {
         const data = message.data;
+        const domain = this.#actorDomain;
 
-        if (!data.action) {
+        if (!data?.action || !domain) {
           break;
         }
-        if (!data.selector) {
-          break;
-        }
-        if (!data.domain) {
+        if (data.action !== "clear" && typeof data.selector !== "string") {
           break;
         }
 
         const mode = data.mode === "focus" ? "focus" : "zap";
         if (data.action == "add") {
+          if (!lazy.gZenBoostsManager.isSafeSharedSelector(data.selector)) {
+            break;
+          }
           lazy.gZenBoostsManager.addZapSelectorToActive(
             data.selector,
-            data.domain,
+            domain,
             mode
           );
         } else if (data.action == "remove") {
           lazy.gZenBoostsManager.removeZapSelectorToActive(
             data.selector,
-            data.domain,
+            domain,
             mode
           );
         } else if (data.action == "clear") {
@@ -168,7 +169,7 @@ export class ZenBoostsParent extends JSWindowActorParent {
             ? data.selectors.filter(entry => typeof entry === "string")
             : null;
           lazy.gZenBoostsManager.clearZapSelectorsForActive(
-            data.domain,
+            domain,
             data.mode ? mode : null,
             selectors
           );
@@ -176,7 +177,7 @@ export class ZenBoostsParent extends JSWindowActorParent {
         break;
       }
       case "ZenBoost:GetZapSelectors": {
-        const domain = message.data;
+        const domain = this.#actorDomain;
         if (
           !domain ||
           !lazy.gZenBoostsManager.registeredBoostForDomain(domain)
@@ -213,5 +214,16 @@ export class ZenBoostsParent extends JSWindowActorParent {
     }
 
     return null;
+  }
+
+  get #actorDomain() {
+    try {
+      return (
+        this.browsingContext?.top?.currentWindowGlobal?.documentURI
+          ?.asciiHost || ""
+      );
+    } catch {
+      return "";
+    }
   }
 }

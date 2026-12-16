@@ -700,10 +700,10 @@ window.gZenVerticalTabsManager = {
       "--zen-toolbox-min-width",
       `${this.getSidebarMinWidth()}px`
     );
-    if (!this._prefsCompactMode) {
+    if (!gZenCompactModeManager.preference) {
       toolbox.style.maxWidth = `${maxWidth}px`;
     } else {
-      toolbox.style.removeProperty("maxWidth");
+      toolbox.style.removeProperty("max-width");
     }
   },
 

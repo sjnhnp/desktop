@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           submodules: recursive
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -43,6 +43,8 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Install system dependencies
+        env:
+          HAS_APPLE_CERT: ${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 != '' }}
         run: |
           brew update
           brew install cairo gnu-tar mercurial
@@ -53,28 +55,34 @@ jobs:
           export PATH="$(python3 -m site --user-base)/bin":$PATH
           python3 -m pip install --user mercurial
 
-          rm '/usr/local/bin/2to3-3.11' '/usr/local/bin/2to3-3.12' '/usr/local/bin/2to3'
-          rm '/usr/local/bin/idle3.11' '/usr/local/bin/idle3.12' '/usr/local/bin/idle3'
-          rm '/usr/local/bin/pydoc3.11' '/usr/local/bin/pydoc3.12' '/usr/local/bin/pydoc3'
-          rm '/usr/local/bin/python3.11' '/usr/local/bin/python3.12' '/usr/local/bin/python3'
-          rm '/usr/local/bin/python3.11-config' '/usr/local/bin/python3.12-config' '/usr/local/bin/python3-config'
+          rm -f '/usr/local/bin/2to3-3.11' '/usr/local/bin/2to3-3.12' '/usr/local/bin/2to3' \
+            '/usr/local/bin/idle3.11' '/usr/local/bin/idle3.12' '/usr/local/bin/idle3' \
+            '/usr/local/bin/pydoc3.11' '/usr/local/bin/pydoc3.12' '/usr/local/bin/pydoc3' \
+            '/usr/local/bin/python3.11' '/usr/local/bin/python3.12' '/usr/local/bin/python3' \
+            '/usr/local/bin/python3.11-config' '/usr/local/bin/python3.12-config' '/usr/local/bin/python3-config'
 
           brew install watchman
 
-          cargo install apple-codesign --locked --force
+          if [ "$HAS_APPLE_CERT" = "true" ]; then
+            cargo install apple-codesign --locked --force
+          fi
 
       - name: Force usage of gnu-tar
         run: |
-          echo 'export PATH="/usr/local/opt/gnu-tar/libexec/gnubin:$PATH"' >> ~/.bash_profile
-          echo 'export PATH="/usr/local/opt/gnu-tar/libexec/gnubin:$PATH"' >> ~/.zsh
-          source ~/.bash_profile
+          GNU_TAR_BIN="$(brew --prefix gnu-tar)/libexec/gnubin"
+          echo "$GNU_TAR_BIN" >> "$GITHUB_PATH"
+          echo "export PATH=\"$GNU_TAR_BIN:\$PATH\"" >> ~/.bash_profile
+          echo "export PATH=\"$GNU_TAR_BIN:\$PATH\"" >> ~/.zsh
 
       - name: Install dependencies
         run: |
           npm ci
 
       - name: Load surfer CI setup
-        run: npm run surfer -- ci --brand ${{ inputs.release-branch }} --display-version ${{ inputs.build-version }}
+        env:
+          RELEASE_BRANCH: ${{ inputs.release-branch }}
+          BUILD_VERSION: ${{ inputs.build-version }}
+        run: npm run surfer -- ci --brand "$RELEASE_BRANCH" --display-version "$BUILD_VERSION"
 
       - name: Download Firefox source and dependencies
         run: npm run download
@@ -157,77 +165,104 @@ jobs:
           find . -maxdepth 1 -name "*.app" -type d
           cd ../..
 
-      - name: create .p12 for codesign 🖊️
+      - name: create .p12 for codesign
+        if: ${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 != '' }}
+        env:
+          P12_BASE64: ${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 }}
+          P12_PASSWORD: ${{ secrets.macOS_CERTIFICATES_P12_PASSWORD }}
         run: |
+          umask 077
           cd engine
-          echo "${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 }}" > cert.txt
-          base64 --decode -i cert.txt -o zenCert.p12
-          echo "${{ secrets.macOS_CERTIFICATES_P12_PASSWORD }}" > zenpCertPassword.passwd
-
-      - name: Remove certificate sensitive information
-        run: |
-          rm engine/cert.txt || true
+          printf '%s' "$P12_BASE64" | base64 --decode > zenCert.p12
+          printf '%s\n' "$P12_PASSWORD" > zenpCertPassword.passwd
 
       - name: Import provisioning profile for .app
+        if: ${{ secrets.macOS_PROVISIONING_PROFILE != '' }}
+        env:
+          PROVISIONING_PROFILE: ${{ secrets.macOS_PROVISIONING_PROFILE }}
         run: |
-          echo "${{ secrets.macOS_PROVISIONING_PROFILE }}" | base64 --decode > ./engine/Zen_Browser.provisionprofile
-          ls -la
+          umask 077
+          printf '%s' "$PROVISIONING_PROFILE" | base64 --decode > ./engine/Zen_Browser.provisionprofile
 
       - name: Unify architectures
         run: |
           cd engine
           ./mach python "./toolkit/mozapps/installer/unify.py" "./obj-x86_64-apple-darwin/dist/${{ env.APP_NAME }}.app" "./obj-aarch64-apple-darwin/dist/${{ env.APP_NAME }}.app"
-          echo "Merged aaarch64 into x86_64!"
+          echo "Merged aarch64 into x86_64!"
 
       - name: Import APPLE DEVELOPER ID CERTIFICATE for .app
+        if: ${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 != '' }}
         uses: Apple-Actions/import-codesign-certs@v3
         with:
           p12-file-base64: ${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 }}
           p12-password: ${{ secrets.macOS_CERTIFICATES_P12_PASSWORD }}
 
       - name: Copy provisioning profile for .app (embedded in .app)
+        if: ${{ secrets.macOS_PROVISIONING_PROFILE != '' }}
         run: |
           cd engine
           echo "Copying provisioning profile for .app on both architectures (${{ env.APP_NAME }})"
           cp ./Zen_Browser.provisionprofile "./embedded.provisionprofile"
 
-      - name: Sign .app
+      - name: Sign .app (Apple Developer ID)
+        if: ${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 != '' }}
         run: |
           cd engine
-          # TODO: Change it to "production" once we figure out the issue with the webauth
           ./mach macos-sign -v -r -c "release" -e "production" -a "./obj-x86_64-apple-darwin/dist/${{ env.APP_NAME }}.app" --rcodesign-p12-file zenCert.p12 --rcodesign-p12-password-file zenpCertPassword.passwd
 
+      - name: Ad-hoc sign .app (when Apple Developer secrets are not configured)
+        if: ${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 == '' }}
+        run: |
+          cd engine
+          codesign --force --deep --sign - "./obj-x86_64-apple-darwin/dist/${{ env.APP_NAME }}.app"
+
       - name: Create DMG
+        env:
+          RELEASE_BRANCH: ${{ inputs.release-branch }}
         run: |
           cd engine
           ./mach python -m mozbuild.action.make_dmg \
             --volume-name "${{ env.APP_NAME }}" \
-            --background ./browser/branding/${{ inputs.release-branch }}/background.png \
-            --icon ./browser/branding/${{ inputs.release-branch }}/firefox.icns \
-            --dsstore ./browser/branding/${{ inputs.release-branch }}/dsstore \
+            --background "./browser/branding/${RELEASE_BRANCH}/background.png" \
+            --icon "./browser/branding/${RELEASE_BRANCH}/firefox.icns" \
+            --dsstore "./browser/branding/${RELEASE_BRANCH}/dsstore" \
             ./obj-x86_64-apple-darwin/dist/ ../zen-macOS-universal-temp.dmg
 
-      - name: Remove sensitive information
+      - name: Compress and sign .dmg
+        env:
+          APPLE_DEV_ID: ${{ secrets.macOS_AppleDeveloperId }}
+          APPLE_ACCOUNT_ID: ${{ secrets.macOS_AppleAccountId }}
+          APPLE_TEAM_ID: ${{ secrets.macOS_AppleDeveloperIdTeamId }}
+          APPLE_DEV_PASSWORD: ${{ secrets.macOS_AppleDeveloperIdPassword }}
         run: |
-          rm -f ./engine/Zen_Browser.provisionprofile
-
-      - name: Sign .dmg
-        run: |
-          set -ex
+          set -euo pipefail
           hdiutil convert zen-macOS-universal-temp.dmg -format UDZO -imagekey zlib-level=9 -o zen.macos-universal.dmg
-          codesign -s "${{ secrets.macOS_AppleDeveloperId }}" zen.macos-universal.dmg
-          xcrun notarytool submit "zen.macos-universal.dmg" \
-            --apple-id "${{ secrets.macOS_AppleAccountId }}" \
-            --team-id "${{ secrets.macOS_AppleDeveloperIdTeamId }}" \
-            --password "${{ secrets.macOS_AppleDeveloperIdPassword }}" \
-            --no-s3-acceleration \
-            --wait
-          xcrun stapler staple "zen.macos-universal.dmg"
+          if [ -n "$APPLE_DEV_ID" ] && [ -n "$APPLE_ACCOUNT_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_DEV_PASSWORD" ]; then
+            codesign -s "$APPLE_DEV_ID" zen.macos-universal.dmg
+            xcrun notarytool submit "zen.macos-universal.dmg" \
+              --apple-id "$APPLE_ACCOUNT_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_DEV_PASSWORD" \
+              --no-s3-acceleration \
+              --wait
+            xcrun stapler staple "zen.macos-universal.dmg"
+          else
+            echo "Apple Developer credentials not configured; skipping DMG signing/notarization."
+          fi
 
-      - name: Upload build artifact
+      - name: Remove sensitive certificate files
+        if: always()
+        run: |
+          rm -f ./engine/Zen_Browser.provisionprofile \
+                ./engine/embedded.provisionprofile \
+                ./engine/zenCert.p12 \
+                ./engine/zenpCertPassword.passwd \
+                ./engine/cert.txt
+
+      - name: Stage universal DMG for release
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
+          retention-days: 1
           name: zen.macos-universal.dmg
           path: ./zen.macos-universal.dmg
 
@@ -255,16 +290,16 @@ jobs:
           npm run package -- --verbose
           mv ./dist/output.mar ./macos.mar
 
-      - name: Upload build artifact (.mar)
+      - name: Stage macOS .mar for release
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
+          retention-days: 1
           name: macos.mar
           path: ./macos.mar
 
-      - name: Upload build artifact (update manifests)
+      - name: Stage macOS update manifests for release
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
+          retention-days: 1
           name: macos_update_manifest
           path: ./dist/update

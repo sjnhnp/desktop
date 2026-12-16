@@ -3,76 +3,101 @@ name: Zen Release builds
 on:
   workflow_dispatch:
     inputs:
-      create_release:
-        description: "Create a new release for this build"
+      version:
+        description: "Release version (leave blank to auto-increment, e.g. 1.28b)"
         required: false
-        default: false
-        type: "boolean"
-      update_version:
-        description: "Update the version number"
-        required: false
-        default: false
-        type: "boolean"
+        default: ""
+        type: string
       update_branch:
-        description: "Update branch with new version"
+        description: "Release channel / brand"
         required: true
         default: "release"
-        type: "choice"
+        type: choice
         options:
           - "release"
           - "twilight"
+      platforms:
+        description: "Target desktop platforms to compile and publish"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - "all"
+          - "windows"
+          - "linux"
+          - "macos"
+      create_release:
+        description: "Publish directly to GitHub Release"
+        required: false
+        default: true
+        type: boolean
+      update_version:
+        description: "Auto-increment version when version is left blank and save to surfer.json"
+        required: false
+        default: true
+        type: boolean
       use-sccache:
         description: "Use sccache"
         required: true
-        type: "boolean"
+        type: boolean
         default: false
       disable-pgo:
-        description: "Build without PGO (skips the profile generation stages)"
+        description: "Build without PGO (recommended on standard GitHub runners)"
         required: false
-        type: "boolean"
-        default: false
+        type: boolean
+        default: true
       regenerate-pgo:
         description: "Ignore cached PGO profile data and generate it fresh"
         required: false
-        type: "boolean"
+        type: boolean
         default: false
   workflow_call:
     inputs:
+      version:
+        description: "Release version (leave blank to auto-increment)"
+        required: false
+        default: ""
+        type: string
       create_release:
-        description: "Create a new release for this build"
+        description: "Publish directly to GitHub Release"
         required: false
-        default: false
-        type: "boolean"
+        default: true
+        type: boolean
       update_version:
-        description: "Update the version number"
+        description: "Auto-increment version when version is left blank"
         required: false
-        default: false
-        type: "boolean"
+        default: true
+        type: boolean
       update_branch:
-        description: "Update branch with new version"
+        description: "Release channel / brand"
         required: true
         default: "release"
-        type: "string"
+        type: string
+      platforms:
+        description: "Target desktop platforms (all, windows, linux, macos)"
+        required: false
+        default: "all"
+        type: string
       use-sccache:
         description: "Use sccache"
         required: true
-        type: "boolean"
+        type: boolean
         default: false
       disable-pgo:
         description: "Build without PGO (skips the profile generation stages)"
         required: false
-        type: "boolean"
-        default: false
+        type: boolean
+        default: true
       regenerate-pgo:
         description: "Ignore cached PGO profile data and generate it fresh"
         required: false
-        type: "boolean"
+        type: boolean
         default: false
 
 jobs:
   buildid:
     name: Generate build ID
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       buildids: ${{ steps.get.outputs.bid }}
     steps:
@@ -80,50 +105,38 @@ jobs:
         uses: actions/checkout@v5
         with:
           submodules: recursive
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
 
       - id: get
-        shell: bash -xe {0}
+        shell: bash -euo pipefail {0}
         run: |
-          bdat=`date +"%Y%m%d%I%M%S"`
-          echo "bid=${bdat}" >> $GITHUB_OUTPUT
+          bdat=$(date -u +"%Y%m%d%H%M%S")
+          echo "bid=${bdat}" >> "$GITHUB_OUTPUT"
 
-      - name: Debug
+      - name: Build parameters summary
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          CREATE_RELEASE: ${{ inputs.create_release }}
+          UPDATE_VERSION: ${{ inputs.update_version }}
+          USE_SCCACHE: ${{ inputs.use-sccache }}
+          DISABLE_PGO: ${{ inputs.disable-pgo }}
+          UPDATE_BRANCH: ${{ inputs.update_branch }}
+          PLATFORMS: ${{ inputs.platforms || 'all' }}
         run: |
-          echo "create_release: ${{ inputs.create_release }}"
-          echo "update_version: ${{ inputs.update_version }}"
-          echo "use sccache: ${{ inputs.use-sccache }}"
-          echo "disable-pgo: ${{ inputs.disable-pgo }}"
-          echo "update_branch: ${{ inputs.update_branch }}"
-          echo "GITHUB_REPOSITORY: ${{ github.repository }}"
-          echo "GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}"
-          echo "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}"
-
-      - name: Check if correct branch
-        if: ${{ inputs.create_release }}
-        run: |
-          echo "Checking if we are on the correct branch"
-          git branch
-          git status
-          git branch --show-current
-          branch="${{ inputs.update_branch }}"
-          if [[ $branch == "twilight" ]]; then
-            branch="dev"
-          elif [[ $branch == "release" ]]; then
-            branch="stable"
-          fi
-          if [[ $(git branch --show-current) != $branch ]]; then
-            echo ">>> Branch mismatch"
-          # exit 1
-          else
-            echo ">>> Branch matches"
-          fi
+          echo "version: ${INPUT_VERSION:-<auto-increment>}"
+          echo "create_release: $CREATE_RELEASE"
+          echo "update_version: $UPDATE_VERSION"
+          echo "platforms: $PLATFORMS"
+          echo "use_sccache: $USE_SCCACHE"
+          echo "disable_pgo: $DISABLE_PGO"
+          echo "update_branch: $UPDATE_BRANCH"
+          echo "GITHUB_REPOSITORY: $GITHUB_REPOSITORY"
 
   build-data:
     permissions:
       contents: write
-    name: Generate build data
-    runs-on: ubuntu-latest
+    name: Generate build data & resolve version
+    runs-on: ubuntu-24.04
     needs: buildid
     outputs:
       build_date: ${{ steps.data.outputs.builddate }}
@@ -134,109 +147,193 @@ jobs:
         uses: actions/checkout@v5
         with:
           submodules: recursive
-          token: ${{ secrets.DEPLOY_KEY }}
+          fetch-depth: 0
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
 
       - name: Setup Node.js
-        uses: useblacksmith/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version-file: ".nvmrc"
           cache: npm
 
       - name: Install dependencies
-        run: |
-          npm ci
+        run: npm ci
 
-      - name: Setup Surfer
+      - name: Resolve release version
+        id: resolve
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          UPDATE_BRANCH: ${{ inputs.update_branch }}
+          UPDATE_VERSION: ${{ inputs.update_version }}
         run: |
-          npm i -g @zen-browser/surfer
+          set -euo pipefail
+          RESOLVED_VERSION=$(node -e '
+            const fs = require("fs");
+            const { execFileSync } = require("child_process");
 
-      - name: Bump version
-        if: ${{ inputs.update_version && inputs.update_branch == 'release' }}
+            const inputVersion = (process.env.INPUT_VERSION || "").trim();
+            const branch = process.env.UPDATE_BRANCH || "release";
+            const shouldBump = process.env.UPDATE_VERSION === "true";
+            const surfer = JSON.parse(fs.readFileSync("surfer.json", "utf8"));
+            const current = String(surfer.brands?.[branch]?.release?.displayVersion || "1.0.0").trim();
+
+            if (inputVersion) {
+              if (!/^[0-9A-Za-z._+-]+$/.test(inputVersion)) {
+                console.error(`Invalid version format: ${inputVersion}`);
+                process.exit(1);
+              }
+              process.stdout.write(inputVersion);
+              process.exit(0);
+            }
+
+            if (!shouldBump) {
+              process.stdout.write(current);
+              process.exit(0);
+            }
+
+            const parseVer = (v) => {
+              const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?([a-zA-Z]*)$/.exec(v);
+              if (!m) return null;
+              return {
+                major: Number(m[1]),
+                minor: Number(m[2]),
+                patch: m[3] !== undefined ? Number(m[3]) : null,
+                suffix: m[4] || "",
+              };
+            };
+
+            const formatVer = (p) =>
+              p.patch !== null
+                ? `${p.major}.${p.minor}.${p.patch}${p.suffix}`
+                : `${p.major}.${p.minor}${p.suffix}`;
+
+            const cmpVer = (a, b) => {
+              if (a.major !== b.major) return a.major - b.major;
+              if (a.minor !== b.minor) return a.minor - b.minor;
+              return (a.patch ?? 0) - (b.patch ?? 0);
+            };
+
+            const base = parseVer(current);
+            if (!base) {
+              console.error(`Unable to auto-increment unrecognized version format: ${current}`);
+              process.exit(1);
+            }
+
+            let tags = [];
+            try {
+              tags = execFileSync("git", ["tag", "-l"], { encoding: "utf8" })
+                .split(/\r?\n/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+            } catch {
+              tags = [];
+            }
+            const tagSet = new Set(tags);
+
+            let highest = { ...base };
+            for (const tag of tags) {
+              const parsed = parseVer(tag);
+              if (parsed && parsed.suffix === base.suffix && cmpVer(parsed, highest) > 0) {
+                highest = parsed;
+              }
+            }
+
+            const bumpOnce = (v) => {
+              if (v.patch !== null) {
+                return { ...v, patch: v.patch + 1 };
+              }
+              return { ...v, minor: v.minor + 1 };
+            };
+
+            let candidate = bumpOnce(highest);
+            while (tagSet.has(formatVer(candidate)) || tagSet.has(`v${formatVer(candidate)}`)) {
+              candidate = bumpOnce(candidate);
+            }
+            process.stdout.write(formatVer(candidate));
+          ')
+          echo "Resolved version: $RESOLVED_VERSION"
+          echo "version=$RESOLVED_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Apply version to surfer.json
+        env:
+          UPDATE_BRANCH: ${{ inputs.update_branch }}
+          RESOLVED_VERSION: ${{ steps.resolve.outputs.version }}
         run: |
-          npm run surfer -- ci --brand ${{ inputs.update_branch }} --bump prerelease
+          npm run surfer -- ci --brand "$UPDATE_BRANCH" --display-version "$RESOLVED_VERSION"
 
-      - name: Bump version without new version
-        if: ${{ !inputs.update_version || inputs.update_branch == 'twilight' }}
-        run: |
-          npm run surfer -- ci --brand ${{ inputs.update_branch }}
-
-      - name: Debug
-        run: |
-          surfer get version
-          surfer get version | xargs
-          echo "$(surfer get version | xargs)"
-
-      - name: Export release date
+      - name: Export release metadata
         id: data
         shell: bash
         run: |
-          echo "builddate=$(date +"%Y-%m-%d")" >> $GITHUB_OUTPUT
-          echo "version=$(surfer get version | xargs)" >> $GITHUB_OUTPUT
-          echo "buildtime=$(date +"%H:%M:%S")" >> $GITHUB_OUTPUT
+          VERSION=$(npm run --silent surfer -- get version | xargs)
+          echo "builddate=$(date -u +"%Y-%m-%d")" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "buildtime=$(date -u +"%H:%M:%S")" >> "$GITHUB_OUTPUT"
+          echo "Final version: ${VERSION}"
 
-      - name: Commit
+      - name: Commit updated version
         uses: stefanzweifel/git-auto-commit-action@v5
-        if: ${{ inputs.update_version }}
+        if: ${{ inputs.update_version || inputs.version != '' }}
         with:
-          commit_message: 🔖 Update version to ${{ steps.data.outputs.version }}
-          commit_user_name: Zen Browser Robot
-          commit_user_email: zen-browser-auto@users.noreply.github.com
+          file_pattern: surfer.json
+          commit_message: "chore: update version to ${{ steps.data.outputs.version }}"
+          commit_user_name: github-actions[bot]
+          commit_user_email: github-actions[bot]@users.noreply.github.com
 
   check-release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [build-data]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
           submodules: recursive
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
 
       - name: Setup Node.js
-        uses: useblacksmith/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version-file: ".nvmrc"
           cache: npm
 
       - name: Install dependencies
-        run: |
-          npm ci
-
-      - name: Setup Surfer
-        run: |
-          npm i -g @zen-browser/surfer
+        run: npm ci
 
       - name: Activate Surfer CLI
+        env:
+          UPDATE_BRANCH: ${{ inputs.update_branch }}
+          EXPECTED_VERSION: ${{ needs.build-data.outputs.version }}
         run: |
-          npm run surfer -- ci --brand ${{ inputs.update_branch }} --display-version ${{ needs.build-data.outputs.version }}
+          npm run surfer -- ci --brand "$UPDATE_BRANCH" --display-version "$EXPECTED_VERSION"
 
       - name: Check version
+        env:
+          EXPECTED_VERSION: ${{ needs.build-data.outputs.version }}
         run: |
-          echo "$(pwd)"
-          echo $(npm run --silent surfer -- get version | xargs)
-          echo "version=$(npm run --silent surfer -- get version | xargs)" >> $GITHUB_OUTPUT
-          if [[ $(npm run --silent surfer -- get version | xargs) == ${{ needs.build-data.outputs.version }} ]]; then
+          ACTUAL_VERSION=$(npm run --silent surfer -- get version | xargs)
+          echo "Actual version: $ACTUAL_VERSION"
+          if [ "$ACTUAL_VERSION" = "$EXPECTED_VERSION" ]; then
             echo ">>> Version matches"
           else
-            echo ">>> Version mismatch"
+            echo ">>> Version mismatch (expected $EXPECTED_VERSION, got $ACTUAL_VERSION)"
             exit 1
           fi
 
   source:
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    if: ${{ (inputs.platforms || 'all') == 'all' }}
     needs: [build-data, check-release]
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
           submodules: recursive
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
 
       - name: Setup Node.js
-        uses: useblacksmith/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version-file: ".nvmrc"
           cache: npm
@@ -247,11 +344,13 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Install dependencies
-        run: |
-          npm ci
+        run: npm ci
 
       - name: Load Surfer CI setup
-        run: npm run surfer -- ci --brand ${{ inputs.update_branch }} --display-version ${{ needs.build-data.outputs.version }}
+        env:
+          UPDATE_BRANCH: ${{ inputs.update_branch }}
+          BUILD_VERSION: ${{ needs.build-data.outputs.version }}
+        run: npm run surfer -- ci --brand "$UPDATE_BRANCH" --display-version "$BUILD_VERSION"
 
       - name: Download Firefox source and dependencies
         run: npm run download --verbose
@@ -273,16 +372,16 @@ jobs:
             -hcf zen.source.tar.zst \
             -C engine .
 
-      - name: Upload artifact
+      - name: Stage source tarball for release
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
+          retention-days: 1
           name: zen.source.tar.zst
           path: ./zen.source.tar.zst
 
   pgo-cache:
     name: Probe cached PGO profile data
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       prefix: ${{ steps.key.outputs.prefix }}
       mac-hit: ${{ steps.probe.outputs.mac }}
@@ -295,15 +394,18 @@ jobs:
 
       - name: Decide whether a cached profile may be reused
         id: gate
+        env:
+          DISABLE_PGO: ${{ inputs.disable-pgo }}
+          UPDATE_BRANCH: ${{ inputs.update_branch }}
         run: |
           enabled=true
-          if [ "${{ inputs.disable-pgo }}" = "true" ]; then
+          if [ "$DISABLE_PGO" = "true" ]; then
             enabled=false
-          elif [ "${{ inputs.update_branch }}" != "twilight" ]; then
+          elif [ "$UPDATE_BRANCH" != "twilight" ]; then
             enabled=false
           fi
           echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
-          echo "PGO profile reuse: $enabled (branch ${{ inputs.update_branch }})"
+          echo "PGO profile reuse: $enabled (branch $UPDATE_BRANCH)"
 
       - name: Build the cache key
         id: key
@@ -395,7 +497,7 @@ jobs:
   windows-step-1:
     name: Windows build step 1 (PGO build)
     uses: ./.github/workflows/windows-release-build.yml
-    if: ${{ !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
     needs: [build-data, buildid, pgo-cache]
     permissions:
       contents: write
@@ -406,12 +508,12 @@ jobs:
       generate-pgo: true
       profile-data-path-archive: zen-windows-profile-data-and-jarlog.zip
       release-branch: ${{ inputs.update_branch }}
-      MOZ_BUILD_DATE: ${{needs.buildid.outputs.buildids}}
+      MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
 
   windows-step-2:
     name: Windows build step 2 (Generate profile data)
     uses: ./.github/workflows/windows-profile-build.yml
-    if: ${{ !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
     permissions:
       contents: write
     secrets: inherit
@@ -425,7 +527,7 @@ jobs:
   windows-step-cs-1:
     name: Windows build step 3a (CS-instrumented build)
     uses: ./.github/workflows/windows-release-build.yml
-    if: ${{ !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
     permissions:
       contents: write
     secrets: inherit
@@ -437,14 +539,14 @@ jobs:
       cs-pgo: generate
       profile-data-path-archive: zen-windows-cs-profile-data-and-jarlog.zip
       release-branch: ${{ inputs.update_branch }}
-      MOZ_BUILD_DATE: ${{needs.buildid.outputs.buildids}}
+      MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
       pgo-cache-key-prefix: ${{ needs.pgo-cache.outputs.prefix && format('{0}-windows', needs.pgo-cache.outputs.prefix) || '' }}
       pgo-cache-hit: ${{ needs.pgo-cache.outputs.windows-hit == 'true' }}
 
   windows-step-cs-2:
     name: Windows build step 3b (Generate CS profile data)
     uses: ./.github/workflows/windows-profile-build.yml
-    if: ${{ !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
     permissions:
       contents: write
     secrets: inherit
@@ -458,13 +560,12 @@ jobs:
       pgo-cache-key-prefix: ${{ needs.pgo-cache.outputs.prefix && format('{0}-windows-cs', needs.pgo-cache.outputs.prefix) || '' }}
 
   windows-step-3:
-    name: Windows build step 3 (build with profile data)
+    name: Windows build step 3 (final build)
     uses: ./.github/workflows/windows-release-build.yml
     permissions:
       contents: write
     secrets: inherit
-    # windows-step-2 is skipped when PGO is disabled, so don't inherit its skip
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !failure() && !cancelled() }}
     needs: [build-data, windows-step-2, windows-step-cs-2, buildid, pgo-cache]
     with:
       build-version: ${{ needs.build-data.outputs.version }}
@@ -472,7 +573,7 @@ jobs:
       cs-pgo: ${{ (!inputs.disable-pgo && inputs.update_branch != 'twilight') && 'use' || '' }}
       disable-pgo: ${{ inputs.disable-pgo }}
       release-branch: ${{ inputs.update_branch }}
-      MOZ_BUILD_DATE: ${{needs.buildid.outputs.buildids}}
+      MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
       use-sccache: ${{ inputs.use-sccache }}
       pgo-cache-key-prefix: ${{ needs.pgo-cache.outputs.prefix && format('{0}-{1}', needs.pgo-cache.outputs.prefix, inputs.update_branch == 'twilight' && 'windows' || 'windows-cs') || '' }}
       pgo-cache-hit: ${{ (inputs.update_branch == 'twilight' && needs.pgo-cache.outputs.windows-hit == 'true') || (inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit == 'true') }}
@@ -480,6 +581,7 @@ jobs:
   linux:
     name: Linux build
     uses: ./.github/workflows/linux-release-build.yml
+    if: ${{ (inputs.platforms || 'all') == 'all' || inputs.platforms == 'linux' }}
     permissions:
       contents: write
     secrets: inherit
@@ -487,7 +589,7 @@ jobs:
     with:
       build-version: ${{ needs.build-data.outputs.version }}
       release-branch: ${{ inputs.update_branch }}
-      MOZ_BUILD_DATE: ${{needs.buildid.outputs.buildids}}
+      MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
       use-sccache: ${{ inputs.use-sccache }}
       disable-pgo: ${{ inputs.disable-pgo }}
       pgo-cache-key-prefix: ${{ needs.pgo-cache.outputs.prefix && format('{0}-linux', needs.pgo-cache.outputs.prefix) || '' }}
@@ -496,7 +598,7 @@ jobs:
   mac-step-1:
     name: macOS build step 1 (PGO build)
     uses: ./.github/workflows/macos-release-build.yml
-    if: ${{ !inputs.disable-pgo && needs.pgo-cache.outputs.mac-hit != 'true' }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && !inputs.disable-pgo && needs.pgo-cache.outputs.mac-hit != 'true' }}
     needs: [build-data, buildid, pgo-cache]
     permissions:
       contents: write
@@ -506,12 +608,12 @@ jobs:
       build-version: ${{ needs.build-data.outputs.version }}
       generate-pgo: true
       release-branch: ${{ inputs.update_branch }}
-      MOZ_BUILD_DATE: ${{needs.buildid.outputs.buildids}}
+      MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
 
   mac-step-2:
     name: macOS build step 2 (Generate profile data)
     uses: ./.github/workflows/macos-profile-build.yml
-    if: ${{ !inputs.disable-pgo && needs.pgo-cache.outputs.mac-hit != 'true' }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && !inputs.disable-pgo && needs.pgo-cache.outputs.mac-hit != 'true' }}
     permissions:
       contents: write
     secrets: inherit
@@ -522,20 +624,19 @@ jobs:
       pgo-cache-key-prefix: ${{ needs.pgo-cache.outputs.prefix && format('{0}-macos', needs.pgo-cache.outputs.prefix) || '' }}
 
   mac-step-3:
-    name: macOS build step 3 (build with profile data)
+    name: macOS build step 3 (final build)
     uses: ./.github/workflows/macos-release-build.yml
     permissions:
       contents: write
     secrets: inherit
-    # mac-step-2 is skipped when PGO is disabled, so don't inherit its skip
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && !failure() && !cancelled() }}
     needs: [build-data, mac-step-2, buildid, pgo-cache]
     with:
       build-version: ${{ needs.build-data.outputs.version }}
       generate-pgo: false
       disable-pgo: ${{ inputs.disable-pgo }}
       release-branch: ${{ inputs.update_branch }}
-      MOZ_BUILD_DATE: ${{needs.buildid.outputs.buildids}}
+      MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
       use-sccache: ${{ inputs.use-sccache }}
       pgo-cache-key-prefix: ${{ needs.pgo-cache.outputs.prefix && format('{0}-macos', needs.pgo-cache.outputs.prefix) || '' }}
       pgo-cache-hit: ${{ needs.pgo-cache.outputs.mac-hit == 'true' }}
@@ -546,7 +647,7 @@ jobs:
     permissions:
       contents: write
     secrets: inherit
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && !failure() && !cancelled() }}
     needs: [build-data, mac-step-3]
     with:
       build-version: ${{ needs.build-data.outputs.version }}
@@ -556,7 +657,8 @@ jobs:
     name: AppImage build - Linux ${{ matrix.arch }}
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    if: ${{ (inputs.platforms || 'all') == 'all' || inputs.platforms == 'linux' }}
     strategy:
       matrix:
         arch: [x86_64, aarch64]
@@ -566,10 +668,10 @@ jobs:
         uses: actions/checkout@v5
         with:
           submodules: recursive
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
 
       - name: Setup Node.js
-        uses: useblacksmith/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version-file: ".nvmrc"
           cache: npm
@@ -586,60 +688,62 @@ jobs:
           name: zen.linux-${{ matrix.arch }}.tar.xz
 
       - name: Execute AppImage build
+        env:
+          ARCH: ${{ matrix.arch }}
+          UPDATE_BRANCH: ${{ inputs.update_branch }}
+          BUILD_VERSION: ${{ needs.build-data.outputs.version }}
         run: |
-          set -eux
-          export ARCH=${{ matrix.arch }}
-          UPINFO="gh-releases-zsync|$GITHUB_REPOSITORY_OWNER|desktop|latest|zen-$ARCH.AppImage.zsync"
-          rm build/AppDir/.DirIcon || true
-          cp configs/branding/${{ inputs.update_branch }}/logo128.png build/AppDir/usr/share/icons/hicolor/128x128/apps/zen.png
-          cp configs/branding/${{ inputs.update_branch }}/logo128.png build/AppDir/zen.png && ln -s zen.png build/AppDir/.DirIcon
+          set -euo pipefail
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          UPINFO="gh-releases-zsync|${GITHUB_REPOSITORY_OWNER}|${REPO_NAME}|latest|zen-${ARCH}.AppImage.zsync"
+          rm -f build/AppDir/.DirIcon
+          cp "configs/branding/${UPDATE_BRANCH}/logo128.png" build/AppDir/usr/share/icons/hicolor/128x128/apps/zen.png
+          cp "configs/branding/${UPDATE_BRANCH}/logo128.png" build/AppDir/zen.png && ln -s zen.png build/AppDir/.DirIcon
 
-          if [ "${{ inputs.update_branch }}" = "twilight" ]; then
+          if [ "$UPDATE_BRANCH" = "twilight" ]; then
             sed -i -e 's/Name=Zen Browser/Name=Zen Twilight/g' build/AppDir/zen.desktop
             sed -i -e 's/StartupWMClass=zen/StartupWMClass=zen-twilight/g' build/AppDir/zen.desktop
           fi
 
-          sed -i -e 's/\$VERSION/${{ needs.build-data.outputs.version }}/g' build/AppDir/zen.desktop
+          sed -i -e "s/\\\$VERSION/${BUILD_VERSION}/g" build/AppDir/zen.desktop
 
           APPDIR=build/AppDir
-          tar -xvf *.tar.* && rm -rf *.tar.*
-          mv zen/* $APPDIR/
-          wget "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
-          wget "https://github.com/VHSgunzo/uruntime/releases/latest/download/uruntime-appimage-squashfs-lite-$ARCH"
-          chmod +x *.AppImage
-          chmod +x ./uruntime-appimage-squashfs-lite-"$ARCH"
+          tar -xf ./*.tar.* && rm -rf ./*.tar.*
+          mv zen/* "$APPDIR/"
+          wget -q "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          wget -q "https://github.com/VHSgunzo/uruntime/releases/latest/download/uruntime-appimage-squashfs-lite-${ARCH}"
+          chmod +x ./*.AppImage
+          chmod +x "./uruntime-appimage-squashfs-lite-${ARCH}"
           chmod +x ./build/AppDir/AppRun
 
           # keep the uruntime mountpoint (massively speeds up launch time)
-          sed -i 's|URUNTIME_MOUNT=[0-9]|URUNTIME_MOUNT=0|' ./uruntime-appimage-squashfs-lite-"$ARCH"
+          sed -i 's|URUNTIME_MOUNT=[0-9]|URUNTIME_MOUNT=0|' "./uruntime-appimage-squashfs-lite-${ARCH}"
 
-          echo "AppDir: $APPDIR"
-          ls -al
-          find .
           ls -al "$APPDIR"
-          ./appimagetool-x86_64.AppImage -u "$UPINFO" "$APPDIR" zen-"$ARCH".AppImage --runtime-file ./uruntime-appimage-squashfs-lite-"$ARCH"
-          mkdir dist
+          ./appimagetool-x86_64.AppImage -u "$UPINFO" "$APPDIR" "zen-${ARCH}.AppImage" --runtime-file "./uruntime-appimage-squashfs-lite-${ARCH}"
+          mkdir -p dist
           mv zen*AppImage* dist/.
-          unset ARCH
 
-      - name: Upload artifact
+      - name: Stage AppImage for release
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
+          retention-days: 1
           name: zen-${{ matrix.arch }}.AppImage
           path: ./dist/zen-${{ matrix.arch }}.AppImage
 
-      - name: Upload artifact (ZSync)
+      - name: Stage AppImage ZSync for release
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 5
+          retention-days: 1
           name: zen-${{ matrix.arch }}.AppImage.zsync
           path: ./dist/zen-${{ matrix.arch }}.AppImage.zsync
 
   release:
-    permissions: write-all
-    name: Release
-    if: ${{ !failure() && !cancelled() }}
+    permissions:
+      contents: write
+      actions: write
+    name: Sign MARs & Publish Release
+    if: ${{ !failure() && !cancelled() && (inputs.create_release || inputs.update_branch == 'twilight') }}
     needs:
       [
         build-data,
@@ -650,29 +754,33 @@ jobs:
         appimage,
         source,
       ]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    environment:
-      name: ${{ inputs.update_branch == 'release' && 'Deploy-Release' || 'Deploy-Twilight' }}
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
           submodules: recursive
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
 
-      - name: Download artifact
+      - name: Install NSS tools for MAR signing
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnss3-tools
+
+      - name: Download staged build outputs
         uses: actions/download-artifact@v4
 
-      - name: Checkout updates repository
+      - name: Checkout updates repository (upstream only)
+        if: ${{ github.repository == 'zen-browser/desktop' }}
         uses: actions/checkout@v5
         with:
           repository: zen-browser/updates-server
           path: updates-server
           token: ${{ secrets.DEPLOY_KEY }}
 
-      - name: Download signed windows objects
-        if: ${{ inputs.update_branch == 'release' }}
+      - name: Download signed windows objects (upstream only)
+        if: ${{ github.repository == 'zen-browser/desktop' && inputs.update_branch == 'release' }}
         env:
           GH_TOKEN: ${{ secrets.DEPLOY_KEY }}
         run: |
@@ -696,72 +804,33 @@ jobs:
           ZEN_MAR_SIGNING_PASSWORD: ${{ secrets.ZEN_MAR_SIGNING_PASSWORD }}
           ZEN_SIGNING_CERT_PEM_BASE64: ${{ secrets.ZEN_SIGNING_CERT_PEM_BASE64 }}
           ZEN_SIGNING_PRIVATE_KEY_PEM_BASE64: ${{ secrets.ZEN_SIGNING_PRIVATE_KEY_PEM_BASE64 }}
+          ZEN_ALLOW_PARTIAL_PLATFORMS: ${{ (inputs.platforms || 'all') != 'all' && 'true' || 'false' }}
         run: |
-          bash scripts/mar_sign.sh -s
+          if [ -f "$SIGNMAR" ]; then
+            bash scripts/mar_sign.sh -s
+          else
+            echo "signmar binary not present (Linux platform was not built); skipping MAR signing."
+          fi
 
       - name: Verify MARs and update manifests
         env:
           SIGNMAR: ${{ github.workspace }}/linux-bin-x86_64/signmar
           RELEASE_BRANCH: ${{ inputs.update_branch }}
+          ZEN_ALLOW_PARTIAL_PLATFORMS: ${{ (inputs.platforms || 'all') != 'all' && 'true' || 'false' }}
         run: |
-          bash scripts/mar_verify.sh
-
-      - name: Copy update manifests
-        env:
-          RELEASE_BRANCH: ${{ inputs.update_branch }}
-        run: |
-          # IMPORTANT: If changing any of these names,
-          # make sure to also update the paths in the mar_sign.sh script
-
-          cd updates-server
-          mkdir -p updates
-          cp -a ../linux_update_manifest_x86_64/.  updates/
-          cp -a ../linux_update_manifest_aarch64/.  updates/
-
-          if [[ $RELEASE_BRANCH == 'release' ]]; then
-            cp -a ../.github/workflows/object/windows-x64-signed-x86_64/update_manifest/.  updates/
-            cp -a ../.github/workflows/object/windows-x64-signed-arm64/update_manifest/.  updates/
+          if [ -f "$SIGNMAR" ]; then
+            bash scripts/mar_verify.sh
           else
-            cp -a ../windows_update_manifest_x86_64/.  updates/
-            cp -a ../windows_update_manifest_arm64/.  updates/
+            echo "signmar binary not present (Linux platform was not built); skipping MAR verification."
           fi
-
-          cp -a ../macos_update_manifest/.  updates/
-
-      - name: Record the manifests being replaced
-        id: updates-base
-        if: ${{ inputs.create_release || inputs.update_branch == 'twilight' }}
-        run: echo "sha=$(git -C updates-server rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Commit
-        uses: stefanzweifel/git-auto-commit-action@v5
-        if: ${{ inputs.create_release || inputs.update_branch == 'twilight' }}
-        with:
-          commit_message: |
-            [automated]: Publish ${{ inputs.update_branch }} manifests for ${{ needs.build-data.outputs.version }}
-
-            Version:    ${{ needs.build-data.outputs.version }}
-            Built:      ${{ needs.build-data.outputs.build_date }} ${{ needs.build-data.outputs.build_time }} UTC
-            Built from: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
-            Workflow:   ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-            To stop this build being offered, revert this commit, which puts the
-            previous manifests back.
-
-            The manifests that were live until it landed:
-            ${{ github.server_url }}/zen-browser/updates-server/tree/${{ steps.updates-base.outputs.sha }}/updates
-          commit_author: Zen Browser Robot <zen-browser-auto@users.noreply.github.com>
-          commit_user_name: Zen Browser Robot
-          commit_user_email: zen-browser-auto@users.noreply.github.com
-          repository: ./updates-server
 
       - name: Generate Release Notes
         env:
           RELEASE_BRANCH: ${{ inputs.update_branch }}
+          RELEASE_VERSION: ${{ needs.build-data.outputs.version }}
         run: bash .github/workflows/src/generate_release_notes.sh
 
-        # If we are on Twilight, we want to just update the Twilight tag's release
-      - name: Update Twilight tag
+      - name: Publish Twilight Release
         if: ${{ inputs.update_branch == 'twilight' }}
         uses: softprops/action-gh-release@v2.2.2
         with:
@@ -781,35 +850,24 @@ jobs:
             ./macos.mar/*
             ./zen.installer.exe/*
             ./zen.installer-arm64.exe/*
+            ./zen.win-x86_64.zip/*
+            ./zen.win-arm64.zip/*
             ./zen.macos-universal.dmg/*
-          tag_name: "twilight-1"
+          tag_name: "twilight"
           name: "Twilight build - ${{ needs.build-data.outputs.version }} (${{ needs.build-data.outputs.build_date }} at ${{ needs.build-data.outputs.build_time }})"
           draft: false
           generate_release_notes: false
           prerelease: true
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
           fail_on_unmatched_files: false
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
 
-      - name: Upload signed MAR files to workflow artifacts
-        if: ${{ inputs.update_branch == 'release' && !inputs.create_release }}
-        uses: actions/upload-artifact@v4
-        with:
-          retention-days: 5
-          name: signed-mar-files
-          path: |
-            ./linux.mar/*
-            ./linux-aarch64.mar/*
-            ./.github/workflows/object/windows-x64-signed-x86_64/windows.mar
-            ./.github/workflows/object/windows-x64-signed-arm64/windows-arm64.mar
-            ./macos.mar/*
-
-      - name: Release
-        uses: softprops/action-gh-release@v2.2.2
+      - name: Publish Release
         if: ${{ inputs.update_branch == 'release' && inputs.create_release }}
+        uses: softprops/action-gh-release@v2.2.2
         with:
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
           tag_name: ${{ needs.build-data.outputs.version }}
           prerelease: false
           fail_on_unmatched_files: false
@@ -826,30 +884,116 @@ jobs:
             ./zen-aarch64.AppImage.zsync/*
             ./linux.mar/*
             ./linux-aarch64.mar/*
+            ./windows.mar/*
+            ./windows-arm64.mar/*
             ./.github/workflows/object/windows-x64-signed-x86_64/windows.mar
             ./.github/workflows/object/windows-x64-signed-arm64/windows-arm64.mar
             ./macos.mar/*
+            ./zen.installer.exe/*
+            ./zen.installer-arm64.exe/*
+            ./zen.win-x86_64.zip/*
+            ./zen.win-arm64.zip/*
             ./.github/workflows/object/windows-x64-signed-x86_64/zen.installer.exe
             ./.github/workflows/object/windows-x64-signed-arm64/zen.installer-arm64.exe
             ./zen.macos-universal.dmg/*
 
-      - name: Clean up signed windows staging release
-        if: ${{ inputs.update_branch == 'release' }}
+      - name: Copy update manifests (upstream only)
+        if: ${{ github.repository == 'zen-browser/desktop' }}
+        env:
+          RELEASE_BRANCH: ${{ inputs.update_branch }}
+        run: |
+          cd updates-server
+          mkdir -p updates
+          cp -a ../linux_update_manifest_x86_64/.  updates/
+          cp -a ../linux_update_manifest_aarch64/.  updates/
+
+          if [[ $RELEASE_BRANCH == 'release' ]]; then
+            cp -a ../.github/workflows/object/windows-x64-signed-x86_64/update_manifest/.  updates/
+            cp -a ../.github/workflows/object/windows-x64-signed-arm64/update_manifest/.  updates/
+          else
+            cp -a ../windows_update_manifest_x86_64/.  updates/
+            cp -a ../windows_update_manifest_arm64/.  updates/
+          fi
+
+          cp -a ../macos_update_manifest/.  updates/
+
+      - name: Record the manifests being replaced (upstream only)
+        id: updates-base
+        if: ${{ github.repository == 'zen-browser/desktop' && (inputs.create_release || inputs.update_branch == 'twilight') }}
+        run: echo "sha=$(git -C updates-server rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Commit update manifests (upstream only)
+        uses: stefanzweifel/git-auto-commit-action@v5
+        if: ${{ github.repository == 'zen-browser/desktop' && (inputs.create_release || inputs.update_branch == 'twilight') }}
+        with:
+          commit_message: |
+            [automated]: Publish ${{ inputs.update_branch }} manifests for ${{ needs.build-data.outputs.version }}
+
+            Version:    ${{ needs.build-data.outputs.version }}
+            Built:      ${{ needs.build-data.outputs.build_date }} ${{ needs.build-data.outputs.build_time }} UTC
+            Built from: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+            Workflow:   ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            To stop this build being offered, revert this commit, which puts the
+            previous manifests back.
+
+            The manifests that were live until it landed:
+            ${{ github.server_url }}/zen-browser/updates-server/tree/${{ steps.updates-base.outputs.sha }}/updates
+          commit_author: Zen Browser Robot <zen-browser-auto@users.noreply.github.com>
+          commit_user_name: Zen Browser Robot
+          commit_user_email: zen-browser-auto@users.noreply.github.com
+          repository: ./updates-server
+
+      - name: Clean up signed windows staging release (upstream only)
+        if: ${{ github.repository == 'zen-browser/desktop' && inputs.update_branch == 'release' }}
         env:
           GH_TOKEN: ${{ secrets.DEPLOY_KEY }}
         run: |
-          # The per-run staging prerelease on windows-binaries has served its purpose
-          # now that the signed bundles are published in the real release. Never fail
-          # the release over this cleanup.
           gh release delete "windows-signed-${{ github.run_id }}" \
             --repo zen-browser/windows-binaries --cleanup-tag --yes || true
 
+  cleanup-artifacts:
+    name: Delete temporary workflow artifacts
+    if: always()
+    needs:
+      [
+        build-data,
+        check-release,
+        source,
+        windows-step-3,
+        linux,
+        appimage,
+        mac-uni,
+        release,
+      ]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Remove all workflow run artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifact_ids=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[].id' || true)
+          if [ -z "$artifact_ids" ]; then
+            echo "No workflow artifacts to delete."
+            exit 0
+          fi
+          while IFS= read -r artifact_id; do
+            [ -n "$artifact_id" ] || continue
+            echo "Deleting temporary workflow artifact ID: $artifact_id"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}" || true
+          done <<< "$artifact_ids"
+          echo "All temporary workflow artifacts cleaned up."
+
   prepare-flatpak:
-    if: ${{ inputs.create_release && inputs.update_branch == 'release' }}
-    permissions: write-all
+    if: ${{ github.repository == 'zen-browser/desktop' && inputs.create_release && inputs.update_branch == 'release' }}
+    permissions:
+      contents: write
     name: Prepare Flatpak
     needs: [release, linux, build-data]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout Flatpak repository
@@ -865,9 +1009,11 @@ jobs:
           npm ci
 
       - name: Generate new Flatpak release
+        env:
+          BUILD_VERSION: ${{ needs.build-data.outputs.version }}
         run: |
           npm run build-flatpak -- \
-            --version ${{ needs.build-data.outputs.version }}
+            --version "$BUILD_VERSION"
 
       - name: Commit
         uses: stefanzweifel/git-auto-commit-action@v5
@@ -884,13 +1030,11 @@ jobs:
           path: flatpak
 
       - name: Move releases.xml
+        env:
+          BUILD_VERSION: ${{ needs.build-data.outputs.version }}
         run: |
-          pwd
-          ls .
-          ls ..
           mv releases.xml ./flatpak/app.zen_browser.zen.metainfo.xml
-          # output the version to the file
-          echo -n ${{ needs.build-data.outputs.version }} > ./flatpak/version
+          printf '%s' "$BUILD_VERSION" > ./flatpak/version
 
       - name: Commit
         uses: stefanzweifel/git-auto-commit-action@v5
@@ -904,11 +1048,13 @@ jobs:
         run: sleep 120
 
   release-flatpak:
-    if: ${{ inputs.create_release && inputs.update_branch == 'release' }}
-    permissions: write-all
+    if: ${{ github.repository == 'zen-browser/desktop' && inputs.create_release && inputs.update_branch == 'release' }}
+    permissions:
+      contents: write
+      pull-requests: write
     name: Release Flatpak
     needs: [prepare-flatpak, build-data]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout Flatpak repository
@@ -943,19 +1089,23 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Prepare Flatpak manifest
+        env:
+          BUILD_VERSION: ${{ needs.build-data.outputs.version }}
         run: |
           python3 ./zen-browser/scripts/prepare-flatpak-release.py \
             --flatpak-archive archive.tar \
-            --version ${{ needs.build-data.outputs.version }} \
+            --version "$BUILD_VERSION" \
             --linux-archive zen.linux-x86_64.tar.xz \
             --linux-aarch64-archive zen.linux-aarch64.tar.xz \
             --output app.zen_browser.zen.yml \
             --template-root ./zen-browser/build/flatpak
 
       - name: Commit changes
+        env:
+          BUILD_VERSION: ${{ needs.build-data.outputs.version }}
         run: |
           git add app.zen_browser.zen.yml
-          git commit -m "Update to version ${{ needs.build-data.outputs.version }}"
+          git commit -m "Update to version $BUILD_VERSION"
 
       - name: Clean up
         run: |
@@ -964,18 +1114,8 @@ jobs:
           rm -rf zen.linux-x86_64.tar.xz
           rm -rf zen.linux-aarch64.tar.xz
 
-      - name: Upload Flatpak manifest
-        uses: actions/upload-artifact@v4
-        with:
-          retention-days: 5
-          name: app.zen_browser.zen.yml
-          path: ./app.zen_browser.zen.yml
-
       - name: Create pull request
         uses: peter-evans/create-pull-request@v7
-        env:
-          GIT_TRACE: 1
-          GIT_CURL_VERBOSE: 1
         with:
           token: ${{ secrets.DEPLOY_KEY }}
           commit-message: Update to version `${{ needs.build-data.outputs.version }}`

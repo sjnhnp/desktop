@@ -514,6 +514,7 @@ export class nsZenWorkspace extends MozXULElement {
   }
 
   disconnectedCallback() {
+    this.#unwatchNewTabPasteModifier();
     this.#scrollToTabListeners?.abort();
     this.#scrollToTabListeners = null;
     if (this.#scrollToTabHoverTimer) {

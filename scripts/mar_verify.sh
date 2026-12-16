@@ -154,6 +154,10 @@ verify_update_settings() {
   echo ""
   echo "Checking update-settings.ini in $LINUX_ARCHIVE..."
   if [ ! -f "$LINUX_ARCHIVE" ]; then
+    if [ "${ZEN_ALLOW_PARTIAL_PLATFORMS:-false}" = "true" ]; then
+      echo "  [SKIP] Linux build archive not found at $LINUX_ARCHIVE (partial build)"
+      return
+    fi
     fail "Linux build archive not found at $LINUX_ARCHIVE"
     return
   fi
@@ -258,6 +262,10 @@ for entry in "${pairs[@]}"; do
   echo "Verifying $label: $mar"
 
   if [ ! -f "$mar" ]; then
+    if [ "${ZEN_ALLOW_PARTIAL_PLATFORMS:-false}" = "true" ]; then
+      echo "  [SKIP] $label: MAR file $mar not found (partial build)"
+      continue
+    fi
     fail "$label: MAR file $mar not found"
     continue
   fi

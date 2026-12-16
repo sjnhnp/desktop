@@ -114,6 +114,8 @@ class ZenLibraryDownloadStack {
   }
 
   destroy() {
+    this.#button.removeEventListener("mouseenter", this);
+    this.#button.removeEventListener("mouseleave", this);
     this.#window.removeEventListener("unload", this);
     this.#data.removeView(this);
     this.#window.clearTimeout(this.#closeTimer);
@@ -355,6 +357,9 @@ class ZenLibraryDownloadStack {
   }
 
   #openDownload(download) {
+    if (!download) {
+      return;
+    }
     if (!download.stopped) {
       this.#toggleOpenWhenDone(download);
       return;
@@ -376,7 +381,7 @@ class ZenLibraryDownloadStack {
       return;
     }
     if (download.source?.url) {
-      this.#window.openTrustedLinkIn(download.source.url, "tab");
+      this.#window.openWebLinkIn(download.source.url, "tab");
     }
   }
 
@@ -689,7 +694,7 @@ class ZenLibraryDownloadStack {
     if (sourceUrl) {
       items.push({
         l10nId: "downloads-cmd-go-to-download-page",
-        onClick: () => this.#window.openTrustedLinkIn(sourceUrl, "tab"),
+        onClick: () => this.#window.openWebLinkIn(sourceUrl, "tab"),
       });
       items.push({
         l10nId: "downloads-cmd-copy-download-link",

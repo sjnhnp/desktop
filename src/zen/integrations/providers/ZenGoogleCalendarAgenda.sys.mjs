@@ -12,7 +12,7 @@
 export function parseEvents(payload) {
   const items = [];
   for (const event of payload?.items || []) {
-    if (event.status === "cancelled") {
+    if (event.status === "cancelled" || !event.start || !event.end) {
       continue;
     }
     const title = (event.summary || "").replace(/\s+/g, " ").trim();
@@ -20,23 +20,31 @@ export function parseEvents(payload) {
       continue;
     }
     const allDay = !!event.start?.date && !event.start?.dateTime;
-    const at = part =>
-      part?.dateTime
-        ? new Date(part.dateTime).getTime()
-        : new Date(`${part.date}T00:00:00`).getTime();
-    const meetUrl =
+    const at = part => {
+      if (part?.dateTime) {
+        return new Date(part.dateTime).getTime();
+      }
+      if (part?.date) {
+        return new Date(`${part.date}T00:00:00`).getTime();
+      }
+      return NaN;
+    };
+    const safeHttpUrl = url =>
+      typeof url === "string" && /^https?:\/\//i.test(url) ? url : "";
+    const meetUrl = safeHttpUrl(
       event.hangoutLink ||
-      event.conferenceData?.entryPoints?.find(
-        point => point.entryPointType === "video"
-      )?.uri ||
-      "";
+        event.conferenceData?.entryPoints?.find(
+          point => point.entryPointType === "video"
+        )?.uri ||
+        ""
+    );
     items.push({
       id: event.id,
       title,
       allDay,
       start: at(event.start),
       end: at(event.end),
-      htmlLink: event.htmlLink || "",
+      htmlLink: safeHttpUrl(event.htmlLink || ""),
       meetUrl,
       location: (event.location || "").replace(/\s+/g, " ").trim(),
       color: "",

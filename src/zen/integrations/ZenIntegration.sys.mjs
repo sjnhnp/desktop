@@ -165,7 +165,16 @@ export class nsZenIntegration {
   }
 
   loadInTab(tab, url) {
-    tab.linkedBrowser.fixupAndLoadURIString(url, {
+    let uri;
+    try {
+      uri = Services.io.newURI(String(url));
+    } catch {
+      return;
+    }
+    if (!uri.schemeIs("https") && !uri.schemeIs("http")) {
+      return;
+    }
+    tab.linkedBrowser.fixupAndLoadURIString(uri.spec, {
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
     });
   }

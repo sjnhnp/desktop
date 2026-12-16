@@ -27,9 +27,16 @@ $token = gh auth token
 $env:SURFER_MOZCONFIG_ONLY="1"
 $env:SURFER_SIGNING_MODE=""
 
-get-content "$PSScriptRoot/../.env" | foreach {
-    $name, $value = $_.split('=')
-    set-content env:\$name $value
+Get-Content "$PSScriptRoot/../.env" | ForEach-Object {
+    $line = $_.Trim()
+    if (-not $line -or $line.StartsWith('#')) { return }
+    $parts = $line.Split('=', 2)
+    if ($parts.Length -eq 2) {
+        Set-Item -Path "env:$($parts[0].Trim())" -Value $parts[1].Trim()
+    }
+}
+if (-not $env:SignIdentity) {
+    throw "SignIdentity environment variable is not set in .env"
 }
 
 Start-Job -Name "DownloadGitl10n" -ScriptBlock {
@@ -72,7 +79,9 @@ function DownloadFile($url, $targetFile) {
         $targetStream.Write($buffer, 0, $count)
         $count = $responseStream.Read($buffer,0,$buffer.length)
         $downloadedBytes = $downloadedBytes + $count
-        Write-Progress -activity "Downloading file '$($url.split('/') | Select -Last 1)'" -status "Downloaded ($([System.Math]::Floor($downloadedBytes/1024))K of $($totalLength)K): " -PercentComplete ((([System.Math]::Floor($downloadedBytes/1024)) / $totalLength)  * 100)
+        if ($totalLength -gt 0) {
+            Write-Progress -activity "Downloading file '$($url.split('/') | Select -Last 1)'" -status "Downloaded ($([System.Math]::Floor($downloadedBytes/1024))K of $($totalLength)K): " -PercentComplete ([System.Math]::Min(100, (([System.Math]::Floor($downloadedBytes/1024)) / $totalLength) * 100))
+        }
     }
 
    Write-Progress -activity "Finished downloading file '$($url.split('/') | Select -Last 1)'"
@@ -120,7 +129,10 @@ $files += Get-ChildItem windsign-temp\windows-x64-obj-x86_64\ -Recurse -Include 
 $files += Get-ChildItem windsign-temp\windows-x64-obj-arm64\ -Recurse -Include *.exe
 $files += Get-ChildItem windsign-temp\windows-x64-obj-arm64\ -Recurse -Include *.dll
 
-signtool.exe sign /n "$SignIdentity" /t http://time.certum.pl/ /fd sha256 /v $files
+signtool.exe sign /n "$env:SignIdentity" /tr http://time.certum.pl /td sha256 /fd sha256 /v $files
+if ($LASTEXITCODE -ne 0) {
+    throw "signtool.exe failed while signing executables (exit code $LASTEXITCODE)"
+}
 
 $env:ZEN_RELEASE="true"
 $env:SURFER_SIGNING_MODE="true"
@@ -214,7 +226,10 @@ SignAndPackage arm64
 SignAndPackage x86_64
 
 $files = Get-ChildItem .\windsign-temp\windows-x64-signed-x86_64, .\windsign-temp\windows-x64-signed-arm64 -Recurse -Include *.exe
-signtool.exe sign /n "$SignIdentity" /t http://time.certum.pl/ /fd sha256 /v $files
+signtool.exe sign /n "$env:SignIdentity" /tr http://time.certum.pl /td sha256 /fd sha256 /v $files
+if ($LASTEXITCODE -ne 0) {
+    throw "signtool.exe failed while signing executables (exit code $LASTEXITCODE)"
+}
 
 $binariesRepo = "zen-browser/windows-binaries"
 $stagingTag = "windows-signed-$GithubRunId"

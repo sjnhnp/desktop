@@ -62,11 +62,11 @@ class nsZenMods extends nsZenPreloadedFeature {
   }
 
   async #readStylesheet() {
-    const path = this.modsRootPath;
+    const path = this.#styleSheetPath;
     if (!(await IOUtils.exists(path))) {
       return "";
     }
-    return await IOUtils.readUTF8(this.#styleSheetPath);
+    return await IOUtils.readUTF8(path);
   }
 
   async #insertStylesheet() {
@@ -343,6 +343,12 @@ class nsZenMods extends nsZenPreloadedFeature {
       try {
         const response = await fetch(url);
 
+        if (response.url && new URL(response.url).protocol !== "https:") {
+          throw new Error(
+            `[ZenMods]: Refusing non-HTTPS redirected mod asset URL: ${response.url}`
+          );
+        }
+
         if (!response.ok) {
           throw new Error(
             `HTTP error! status: ${response.status} for url: ${url}`
@@ -421,7 +427,23 @@ class nsZenMods extends nsZenPreloadedFeature {
     return PathUtils.join(PathUtils.profileDir, "zen-themes.json");
   }
 
+  isValidModId(modId) {
+    return (
+      typeof modId === "string" &&
+      /^[A-Za-z0-9._-]+$/.test(modId) &&
+      modId !== "." &&
+      modId !== ".." &&
+      !modId.includes("..") &&
+      modId !== "__proto__" &&
+      modId !== "constructor" &&
+      modId !== "prototype"
+    );
+  }
+
   getModFolder(modId) {
+    if (!this.isValidModId(modId)) {
+      throw new Error(`[ZenMods]: Invalid mod ID: ${String(modId)}`);
+    }
     return PathUtils.join(this.modsRootPath, modId);
   }
 
@@ -578,6 +600,10 @@ class nsZenMods extends nsZenPreloadedFeature {
   }
 
   async removeMod(modId, triggerUpdate = true) {
+    if (!this.isValidModId(modId)) {
+      console.error("[ZenMods]: Refusing to remove invalid modId:", modId);
+      return;
+    }
     const modPath = this.getModFolder(modId);
 
     console.warn(`[ZenMods]: Removing mod ${modPath}`);
@@ -634,8 +660,12 @@ class nsZenMods extends nsZenPreloadedFeature {
   }
 
   async installMod(mod) {
+    if (!this.isValidModId(mod?.id)) {
+      console.error("[ZenMods]: Refusing to install mod with invalid id:", mod?.id);
+      return;
+    }
     try {
-      const modPath = PathUtils.join(this.modsRootPath, mod.id);
+      const modPath = this.getModFolder(mod.id);
       await IOUtils.makeDirectory(modPath, { ignoreExisting: true });
 
       await this.#downloadUrlToFile(
@@ -679,6 +709,10 @@ class nsZenMods extends nsZenPreloadedFeature {
   }
 
   async requestMod(modId) {
+    if (!this.isValidModId(modId)) {
+      console.error("[ZenMods]: Refusing to request invalid modId:", modId);
+      return null;
+    }
     const url = this.#composeModApiUrl(modId);
 
     console.warn(`[ZenMods]: Fetching mod ${modId} info from ${url}`);

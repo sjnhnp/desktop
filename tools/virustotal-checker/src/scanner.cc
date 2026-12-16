@@ -48,17 +48,34 @@ auto Scanner::UploadFile(const std::string& aKey) -> std::vector<json> {
     auto& file = mFiles[i];
     auto& hash = hashes[i];
     std::cout << "\t[+] Uploading " << file << std::endl;
+    std::ifstream fileStream(file, std::ios::binary);
+    if (!fileStream) {
+      std::cerr << "Error: Could not open file " << file << std::endl;
+      continue;
+    }
+
     CURL *hnd = curl_easy_init();
+    if (!hnd) {
+      std::cerr << "Error: curl_easy_init failed for " << file << std::endl;
+      continue;
+    }
     curl_easy_setopt(hnd, CURLOPT_CUSTOMREQUEST, "POST");
     curl_easy_setopt(hnd, CURLOPT_WRITEDATA, stdout);
     curl_easy_setopt(hnd, CURLOPT_URL, VIRUS_TOTAL_API_URL VIRUS_TOTAL_UPLOAD_ROUTE);
+
+    std::string safeFileName;
+    for (char ch : GetFileName(file)) {
+      if (ch != '\r' && ch != '\n' && ch != '"') {
+        safeFileName.push_back(ch);
+      }
+    }
 
     struct curl_slist *headers = NULL;
     headers = curl_slist_append(headers, "accept: application/json");
     headers = curl_slist_append(headers, ("X-Apikey: " + aKey).c_str());
     headers = curl_slist_append(headers, (
-      "Content-Disposition: form-data; name=\"file\"; filename=\"" + 
-      GetFileName(file) + 
+      "Content-Disposition: form-data; name=\"file\"; filename=\"" +
+      safeFileName +
       "\""
     ).c_str());
     curl_easy_setopt(hnd, CURLOPT_HTTPHEADER, headers);
@@ -66,16 +83,13 @@ auto Scanner::UploadFile(const std::string& aKey) -> std::vector<json> {
 
     curl_easy_setopt(hnd, CURLOPT_WRITEFUNCTION, CurlWriteCallback);
     curl_easy_setopt(hnd, CURLOPT_WRITEDATA, &response);
-    std::ifstream fileStream(file, std::ios::binary);
-    if (!fileStream) {
-      std::cerr << "Error: Could not open file " << file << std::endl;
-      continue;
-    }
 
     std::string fileData((std::istreambuf_iterator<char>(fileStream)), std::istreambuf_iterator<char>());
     curl_easy_setopt(hnd, CURLOPT_POSTFIELDS, fileData.c_str());
     curl_easy_setopt(hnd, CURLOPT_POSTFIELDSIZE, fileData.size());
     CURLcode ret = curl_easy_perform(hnd);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(hnd);
 
     if (ret != CURLE_OK) {
       std::cerr << "\nError: " << curl_easy_strerror(ret) << std::endl;

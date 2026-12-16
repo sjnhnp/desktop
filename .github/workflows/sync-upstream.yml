@@ -26,7 +26,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v5
 
       - name: Check if upstream branch already exists
         id: check-upstream-branch
@@ -54,11 +54,17 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
+      - name: Install Python requirements
+        if: steps.check-upstream-branch.outputs.branch_exists == 'false'
+        run: pip3 install -r requirements.txt
+
       - name: Setup surfer CI
         if: steps.check-upstream-branch.outputs.branch_exists == 'false'
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
         run: |
-          if [ "${{ github.event.inputs.release_candidate }}" = "false" ]; then
-            npm run surfer -- ci --brand release 
+          if [ "$RELEASE_CANDIDATE" = "false" ]; then
+            npm run surfer -- ci --brand release
           fi
 
       - name: Restore Surfer engine cache
@@ -74,15 +80,14 @@ jobs:
 
       - name: Sync Upstream Releases
         if: steps.check-upstream-branch.outputs.branch_exists == 'false'
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
         run: |
-          if [ "${{ github.event.inputs.release_candidate }}" = "true" ]; then
+          if [ "$RELEASE_CANDIDATE" = "true" ]; then
             npm run sync:rc
           else
             npm run sync
           fi
-
-      - name: Install requirements
-        run: pip3 install -r requirements.txt
 
       - name: Check if any files changed
         id: git-check
@@ -96,8 +101,10 @@ jobs:
       - name: Get Firefox Version
         id: build-data
         if: steps.git-check.outputs.files_changed == 'true'
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
         run: |
-          if [ "${{ github.event.inputs.release_candidate }}" = "true" ]; then
+          if [ "$RELEASE_CANDIDATE" = "true" ]; then
             VERSION=$(node -pe "require('./surfer.json').version.candidate")
           else
             VERSION=$(node -pe "require('./surfer.json').version.version")
@@ -109,7 +116,7 @@ jobs:
         if: steps.git-check.outputs.files_changed == 'true'
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ secrets.DEPLOY_KEY }}
+          GH_TOKEN: ${{ secrets.DEPLOY_KEY || github.token }}
           TITLE: "Sync upstream Firefox to version `${{ steps.build-data.outputs.version }}`"
         run: |
           NUMBER=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 100 \
@@ -146,7 +153,7 @@ jobs:
           GIT_TRACE: 1
           GIT_CURL_VERBOSE: 1
         with:
-          token: ${{ secrets.DEPLOY_KEY }}
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
           commit-message: "chore: Sync upstream to `Firefox ${{ steps.build-data.outputs.version }}`"
           branch: "chore/upstream-sync"
           title: "${{ steps.sync-issue.outputs.number && format('gh-{0}', steps.sync-issue.outputs.number) || 'no-bug' }}: Sync upstream Firefox to version `${{ steps.build-data.outputs.version }}`"
@@ -159,5 +166,5 @@ jobs:
 
             @${{ github.actor }} please review and merge this PR.
           base: dev
-          git-token: ${{ secrets.DEPLOY_KEY }}
+          git-token: ${{ secrets.DEPLOY_KEY || github.token }}
           delete-branch: true

@@ -1129,13 +1129,15 @@ ${cssSelector} {
    * @param {string} color2 - Secondary css color
    */
   updateArcFill(cx, cy, radius, color1, color2) {
-    const svg = this.doc.querySelector(".zen-boost-color-picker-arc-svg");
+    let svg = this.doc.querySelector(".zen-boost-color-picker-arc-svg");
 
     // Create SVG if it doesn't exist
     if (!svg) {
       this.initArcSVG();
-      this.updateArcFill(cx, cy, radius, color1, color2);
-      return;
+      svg = this.doc.querySelector(".zen-boost-color-picker-arc-svg");
+      if (!svg) {
+        return;
+      }
     }
 
     const angle1 = this.currentBoostData.dotAngleDeg;

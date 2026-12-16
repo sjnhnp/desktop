@@ -489,15 +489,20 @@ void main() {
     if (!this.#initialized || this.#hasTriggered || !element) {
       return;
     }
-    this.#hasTriggered = true;
-
-    this.#onComplete = onComplete;
+    if (!this.#webglContext || !this.#program) {
+      onComplete?.();
+      return;
+    }
 
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) {
       console.warn("[ZapDissolve]: element has zero size. Skipping dissolve");
+      onComplete?.();
       return;
     }
+
+    this.#hasTriggered = true;
+    this.#onComplete = onComplete;
 
     const captureCanvas = this.document.createElement("canvas");
     captureCanvas.width = rect.width;

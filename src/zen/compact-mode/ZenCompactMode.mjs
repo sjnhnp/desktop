@@ -487,7 +487,7 @@ window.gZenCompactModeManager = {
           )
           .then(() => {
             this.sidebar.style.transition = "none";
-            this.sidebar.style.pointEvents = "none";
+            this.sidebar.style.pointerEvents = "none";
             this.sidebar.removeAttribute("animate");
 
             if (this._ignoreNextHover) {
@@ -500,7 +500,7 @@ window.gZenCompactModeManager = {
             this.sidebar.style.removeProperty("margin-right");
             this.sidebar.style.removeProperty("margin-left");
             this.sidebar.style.removeProperty("transform");
-            this.sidebar.style.removeProperty("point-events");
+            this.sidebar.style.removeProperty("pointer-events");
 
             requestAnimationFrame(() => {
               this.sidebar.style.removeProperty("transition");

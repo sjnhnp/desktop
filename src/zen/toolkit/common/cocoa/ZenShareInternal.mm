@@ -33,13 +33,13 @@ auto nsZenNativeShareInternal::ShowNativeDialog(
                    ![pageUrl.scheme isEqualToString:@"http"])) {
     return NS_ERROR_FAILURE;
   }
-  NSSharingServicePicker* sharingPicker =
-      [[NSSharingServicePicker alloc] initWithItems:@[ pageUrl ]];
   NSWindow* cocoaMru = zen::GetNativeWindow(aWindow);
   if (!cocoaMru) {
     LOG("ERROR: failed to get native window pointer");
     return NS_ERROR_FAILURE;
   }
+  NSSharingServicePicker* sharingPicker =
+      [[NSSharingServicePicker alloc] initWithItems:@[ pageUrl ]];
   // Create a rect for the sharing picker
   NSRect rect = NSMakeRect(aX, aY, aWidth, aHeight);
   [sharingPicker showRelativeToRect:rect

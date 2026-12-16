@@ -550,7 +550,7 @@ class nsZenSpaceRoutingManager {
     const isExternal = options.fromExternal;
 
     // Go over all routes and return the open type for the first match
-    const allRoutes = this.getAllRoutes();
+    const allRoutes = this.#file?.data?.routes ?? [];
     for (const route of allRoutes) {
       if (this.isRouteMatching(uriString, route)) {
         return route.openIn;
@@ -681,6 +681,9 @@ class nsZenSpaceRoutingManager {
    * @returns {object|null} The route, or null if no route has the given id
    */
   getRoute(id) {
+    if (!this.#file?.data?.routes) {
+      return null;
+    }
     const idx = this.#file.data.routes.findIndex(r => r.id === id);
     if (idx === -1) {
       return null;
@@ -694,6 +697,9 @@ class nsZenSpaceRoutingManager {
    * @param {object} route - The updated route
    */
   updateRoute(route) {
+    if (!this.#file?.data?.routes) {
+      return;
+    }
     const idx = this.#file.data.routes.findIndex(r => r.id === route.id);
     if (idx === -1) {
       return;
@@ -708,7 +714,7 @@ class nsZenSpaceRoutingManager {
    */
   createNewRoute() {
     const newRoute = this.getEmptyRoute();
-    this.#file.data.routes.push(newRoute);
+    this.#file?.data?.routes?.push(newRoute);
 
     return structuredClone(newRoute);
   }
@@ -719,6 +725,9 @@ class nsZenSpaceRoutingManager {
    * @param {string} id - The given id
    */
   removeRoute(id) {
+    if (!this.#file?.data?.routes) {
+      return;
+    }
     const objWithIdIndex = this.#file.data.routes.findIndex(r => r.id === id);
     if (objWithIdIndex === -1) {
       return;
@@ -737,6 +746,9 @@ class nsZenSpaceRoutingManager {
    * @param {string} routeType - Sets the default route type for external links
    */
   setDefaultExternalRoute(routeType) {
+    if (!this.#file?.data) {
+      return;
+    }
     this.#file.data.defaultRouteExternal = routeType;
   }
 
@@ -746,6 +758,9 @@ class nsZenSpaceRoutingManager {
    * before being saved
    */
   saveRoutes() {
+    if (!this.#file?.data?.routes) {
+      return;
+    }
     this.#file.data.routes = this.#file.data.routes.filter(
       route => route.reference.trim() !== ""
     );

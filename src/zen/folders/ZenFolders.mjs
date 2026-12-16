@@ -142,15 +142,11 @@ class nsZenFolders extends nsZenDOMOperatedFeature {
       }
     });
 
-    folderActionsMenu.addEventListener(
-      "popuphidden",
-      event => {
-        if (event.target === folderActionsMenu) {
-          this.#lastFolderContextMenu = null;
-        }
-      },
-      { once: true }
-    );
+    folderActionsMenu.addEventListener("popuphidden", event => {
+      if (event.target === folderActionsMenu) {
+        this.#lastFolderContextMenu = null;
+      }
+    });
 
     folderActionsMenu.addEventListener("command", event => {
       if (!this.#lastFolderContextMenu) {
@@ -825,7 +821,8 @@ class nsZenFolders extends nsZenDOMOperatedFeature {
   }
 
   changeFolderToSpace(folder, workspaceId, { hasDndSwitch = false } = {}) {
-    if (folder.getAttribute("zen-workspace-id") == workspaceId) {
+    const oldWorkspaceId = folder.getAttribute("zen-workspace-id");
+    if (oldWorkspaceId == workspaceId) {
       return;
     }
 
@@ -845,9 +842,9 @@ class nsZenFolders extends nsZenDOMOperatedFeature {
       tab.group.setAttribute("zen-workspace-id", workspaceId);
       gBrowser.TabStateFlusher.flush(tab.linkedBrowser);
 
-      if (lastSelectedWorkspaceTabs[workspaceId] === tab) {
+      if (oldWorkspaceId && lastSelectedWorkspaceTabs[oldWorkspaceId] === tab) {
         // This tab is no longer the last selected tab in the previous workspace because it's being moved to a new workspace
-        delete lastSelectedWorkspaceTabs[workspaceId];
+        delete lastSelectedWorkspaceTabs[oldWorkspaceId];
       }
     }
 
@@ -1093,20 +1090,28 @@ class nsZenFolders extends nsZenDOMOperatedFeature {
         }
       }
     };
+    this._cleanupPopupListeners?.();
     document.addEventListener("keydown", onKeyDown);
 
     const target = event.target;
     target.setAttribute("open", true);
 
-    const handlePopupHidden = event => {
-      if (event.target !== this.#popup) {
-        return;
-      }
+    const cleanupPopupListeners = () => {
+      this._cleanupPopupListeners = null;
       search.value = "";
       target.removeAttribute("open");
       search.removeEventListener("input", onSearchInput);
       document.removeEventListener("keydown", onKeyDown);
+      this.#popup.removeEventListener("popuphidden", handlePopupHidden);
     };
+
+    const handlePopupHidden = event => {
+      if (event.target !== this.#popup) {
+        return;
+      }
+      cleanupPopupListeners();
+    };
+    this._cleanupPopupListeners = cleanupPopupListeners;
 
     this.#popup.addEventListener(
       "popupshown",
@@ -1117,9 +1122,7 @@ class nsZenFolders extends nsZenDOMOperatedFeature {
       { once: true }
     );
 
-    this.#popup.addEventListener("popuphidden", handlePopupHidden, {
-      once: true,
-    });
+    this.#popup.addEventListener("popuphidden", handlePopupHidden);
     this.#popup.openPopup(target, this.#searchPopupOptions);
   }
 
@@ -2144,8 +2147,8 @@ class nsZenFolders extends nsZenDOMOperatedFeature {
   async animateUnload(group, tabToUnload, ungroup = false) {
     const isSplitView = tabToUnload.group?.hasAttribute("split-view-group");
     if (
-      (!group?.isZenFolder || !isSplitView) &&
-      !tabToUnload.hasAttribute("folder-active")
+      !group?.isZenFolder ||
+      (!isSplitView && !tabToUnload.hasAttribute("folder-active"))
     ) {
       return;
     }

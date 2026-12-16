@@ -213,7 +213,18 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
     }
   }
 
+  _clearAccelKeyListener() {
+    if (this._accelKeyListener) {
+      window.removeEventListener(
+        this._accelKeyListener.type,
+        this._accelKeyListener.handler
+      );
+      this._accelKeyListener = null;
+    }
+  }
+
   _onAccelKeyChange(e) {
+    this._clearAccelKeyListener();
     let tab = this._tabWithResetPinButtonHovered;
     if (!tab) {
       return;
@@ -225,16 +236,20 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
     // When hovered with accelHeld, we should listen to the next keyup event
     let nextEvent = accelHeld ? "keyup" : "keydown";
     let handler = nextE => this._onAccelKeyChange(nextE);
+    this._accelKeyListener = { type: nextEvent, handler };
     window.addEventListener(nextEvent, handler, { once: true });
   }
 
   _setResetPinSublabel(tab, accelHeld) {
     let label = tab.querySelector(".zen-tab-sublabel");
+    if (!label) {
+      return;
+    }
     const getLabel = b => (b ? "zen-default-pinned-cmd" : "zen-default-pinned");
     // We might not want to change the sublabel if it was already customized by,
     // for example, live folders, so only change it if it's currently the default one.
     if (
-      document.l10n.getAttributes(label).args.tabSubtitle !=
+      document.l10n.getAttributes(label)?.args?.tabSubtitle !=
       getLabel(!accelHeld)
     ) {
       return;
@@ -250,6 +265,7 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
   }
 
   onResetPinButtonMouseOut(tab) {
+    this._clearAccelKeyListener();
     this._setResetPinSublabel(tab, false);
     delete this._tabWithResetPinButtonHovered;
   }
@@ -409,13 +425,11 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
                 tab.hasAttribute("pending") &&
                 !tab.hasAttribute("zen-essential")
             );
-            for (const tabItem of pinnedTabs) {
-              if (allAreUnloaded && closeIfPending) {
-                await this.onCloseTabShortcut(event, tabItem, {
-                  behavior: "close",
-                });
-                return;
-              }
+            if (allAreUnloaded && closeIfPending) {
+              await this.onCloseTabShortcut(event, pinnedTabs, {
+                behavior: "close",
+              });
+              return;
             }
             const successful = await gBrowser.explicitUnloadTabs(pinnedTabs);
             if (!successful) {
@@ -822,9 +836,11 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
               delete tab.zenStaticIcon;
             }
             gBrowser.setIcon(tab, icon);
-            lazy.TabStateCache.update(tab.permanentKey, {
-              image: icon || null,
-            });
+            if (tab.linkedBrowser?.permanentKey) {
+              lazy.TabStateCache.update(tab.linkedBrowser.permanentKey, {
+                image: icon || null,
+              });
+            }
           },
         });
       });
@@ -1076,7 +1092,7 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
               }
             }
             // If it's the last tab, move it to the end
-            if (tabsTarget === gBrowser.tabs.at(-1)) {
+            if (targetTab === gBrowser.tabs.at(-1)) {
               elementIndex++;
             }
 
@@ -1143,10 +1159,14 @@ class nsZenPinnedTabManager extends nsZenDOMOperatedFeature {
     if (!pinUrl || !url) {
       return false;
     }
-    return (
-      Services.io.newURI(url.split("#")[0]).spec ===
-      Services.io.newURI(pinUrl.split("#")[0]).spec
-    );
+    try {
+      return (
+        Services.io.newURI(url.split("#")[0]).spec ===
+        Services.io.newURI(pinUrl.split("#")[0]).spec
+      );
+    } catch {
+      return url.split("#")[0] === pinUrl.split("#")[0];
+    }
   }
 
   resetPinChangedUrl(tab) {

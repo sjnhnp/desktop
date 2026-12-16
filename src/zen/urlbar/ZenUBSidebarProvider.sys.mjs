@@ -130,11 +130,13 @@ export class ZenUrlbarProviderSidebar extends UrlbarProvider {
       const { folder } = match;
       const space = sidebar.spaces?.find(s => s.uuid == folder.workspaceId);
       const path = [folder.name];
+      const seen = new Set([folder.id]);
       for (
         let parent = folders.get(folder.parentId);
-        parent;
+        parent && !seen.has(parent.id);
         parent = folders.get(parent.parentId)
       ) {
+        seen.add(parent.id);
         path.unshift(parent.name);
       }
       if (space?.name) {

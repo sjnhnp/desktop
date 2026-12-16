@@ -56,7 +56,10 @@ jobs:
         run: npm ci
 
       - name: Load Surfer CI setup
-        run: npm run surfer -- ci --brand ${{ inputs.release-branch }} --display-version ${{ inputs.build-version }}
+        env:
+          RELEASE_BRANCH: ${{ inputs.release-branch }}
+          BUILD_VERSION: ${{ inputs.build-version }}
+        run: npm run surfer -- ci --brand "$RELEASE_BRANCH" --display-version "$BUILD_VERSION"
 
       - name: Download instrumented app
         uses: actions/download-artifact@v4
