@@ -1,7 +1,7 @@
 name: Windows Release Build
 
 permissions:
-  contents: read
+  contents: write
 
 on:
   workflow_call:
@@ -105,7 +105,7 @@ jobs:
         run: |
           npm ci
           sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get install -y python3 python3-pip dos2unix yasm nasm build-essential libgtk2.0-dev libpython3-dev m4 uuid libasound2-dev libcurl4-openssl-dev libdbus-1-dev libdrm-dev libdbus-glib-1-dev libgtk-3-dev libpulse-dev libx11-xcb-dev libxt-dev xvfb lld llvm --fix-missing
+          sudo apt-get install -y python3 python3-pip zstd dos2unix yasm nasm build-essential libgtk2.0-dev libpython3-dev m4 uuid libasound2-dev libcurl4-openssl-dev libdbus-1-dev libdrm-dev libdbus-glib-1-dev libgtk-3-dev libpulse-dev libx11-xcb-dev libxt-dev xvfb lld llvm --fix-missing
 
       - name: Load Surfer CI setup
         env:
@@ -117,14 +117,19 @@ jobs:
         if: ${{ !((inputs.generate-pgo || inputs.cs-pgo == 'generate') && matrix.arch == 'aarch64') }}
         run: npm run download
 
-      - name: win-cross Cache
-        env:
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 5
+      - name: Restore win-cross from GitHub Release cache
+        if: ${{ !((inputs.generate-pgo || inputs.cs-pgo == 'generate') && matrix.arch == 'aarch64') }}
         id: cache-win-cross
-        uses: actions/cache@v4
-        with:
-          path: ${HOME}/win-cross
-          key: win-cross
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_KEY || github.token }}
+        run: |
+          if [ -f engine/build/vs/vs2026.yaml ]; then
+            TOOLCHAIN_KEY=$(sha256sum engine/build/vs/vs2026.yaml | cut -c1-12)
+          else
+            TOOLCHAIN_KEY=$(node -p "require('./surfer.json').version.version.split('.')[0]")
+          fi
+          echo "key=$TOOLCHAIN_KEY" >> "$GITHUB_OUTPUT"
+          bash scripts/toolchain_release_cache.sh restore win-cross "$HOME/win-cross" "$TOOLCHAIN_KEY"
 
       - name: Setup for Windows
         if: steps.cache-win-cross.outputs.cache-hit != 'true' && !((inputs.generate-pgo || inputs.cs-pgo == 'generate') && matrix.arch == 'aarch64')
@@ -182,6 +187,14 @@ jobs:
           rm wine.tar.zst
           echo Setup Visual Studio
           ./mach python --virtualenv build taskcluster/scripts/misc/get_vs.py build/vs/vs2026.yaml ~/win-cross/vs2026
+
+      - name: Save win-cross to GitHub Release cache
+        if: ${{ steps.cache-win-cross.outputs.cache-hit != 'true' && matrix.arch == 'x86_64' }}
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_KEY || github.token }}
+          TOOLCHAIN_KEY: ${{ steps.cache-win-cross.outputs.key }}
+        run: |
+          bash scripts/toolchain_release_cache.sh save win-cross "$HOME/win-cross" "$TOOLCHAIN_KEY"
 
       - name: Fetch site search dump
         run: sh scripts/fetch-site-search-dump.sh

@@ -1,7 +1,7 @@
 name: macOS Release Build
 
 permissions:
-  contents: read
+  contents: write
 
 on:
   workflow_call:
@@ -107,14 +107,19 @@ jobs:
       - name: Download Firefox and dependencies
         run: npm run download
 
-      - name: mac-cross Cache
-        env:
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 5
+      - name: Restore mac-cross from GitHub Release cache
         id: cache-mac-cross
-        uses: actions/cache@v4
-        with:
-          path: ${HOME}/mac-cross
-          key: mac-cross
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_KEY || github.token }}
+        run: |
+          TOOLCHAIN_FILES=$(find engine/taskcluster/kinds/toolchain -maxdepth 2 -type f \( -name '*cctools*' -o -name '*dmg*' -o -name '*hfsplus*' \) 2>/dev/null | sort || true)
+          if [ -n "$TOOLCHAIN_FILES" ]; then
+            TOOLCHAIN_KEY=$(echo "$TOOLCHAIN_FILES" | xargs sha256sum | sha256sum | cut -c1-12)
+          else
+            TOOLCHAIN_KEY=$(node -p "require('./surfer.json').version.version.split('.')[0]")
+          fi
+          echo "key=$TOOLCHAIN_KEY" >> "$GITHUB_OUTPUT"
+          bash scripts/toolchain_release_cache.sh restore mac-cross "$HOME/mac-cross" "$TOOLCHAIN_KEY"
 
       - name: Setup for macOS (cctools and DMG tools)
         if: steps.cache-mac-cross.outputs.cache-hit != 'true'
@@ -125,6 +130,14 @@ jobs:
           ./mach artifact toolchain --from-build linux64-cctools-port linux64-libdmg linux64-hfsplus
           mv cctools dmg hfsplus ~/mac-cross/
           ls ~/mac-cross/cctools/bin/x86_64-apple-darwin-ld ~/mac-cross/cctools/bin/aarch64-apple-darwin-ld ~/mac-cross/dmg/dmg ~/mac-cross/hfsplus/newfs_hfs
+
+      - name: Save mac-cross to GitHub Release cache
+        if: ${{ steps.cache-mac-cross.outputs.cache-hit != 'true' && matrix.arch == 'x86_64' }}
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_KEY || github.token }}
+          TOOLCHAIN_KEY: ${{ steps.cache-mac-cross.outputs.key }}
+        run: |
+          bash scripts/toolchain_release_cache.sh save mac-cross "$HOME/mac-cross" "$TOOLCHAIN_KEY"
 
       - name: Setup Rust
         run: |

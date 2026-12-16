@@ -70,8 +70,9 @@ git merge --no-commit --no-ff upstream/dev
 - `.github/workflows/src/release-build.sh`
 - `.github/workflows/src/generate_release_notes.sh`
 - `scripts/mar_sign.sh` & `scripts/mar_verify.sh`
+- `scripts/toolchain_release_cache.sh`
 
-**合併時必須保留的 10 條 CI 規則：**
+**合併時必須保留的 11 條 CI 規則：**
 1. **標準 GitHub Runner 與官方 Actions**：所有 `blacksmith-*-ubuntu-2404` 必須維持 `ubuntu-24.04`；所有 `useblacksmith/setup-node@v5` 維持 `actions/setup-node@v4`；所有 `useblacksmith/cache@v5` 維持 `actions/cache@v4`。
 2. **Token 回退**：同倉庫 Checkout / Release / PR / Issue 操作必須使用 `${{ secrets.DEPLOY_KEY || github.token }}`（或 `secrets.GITHUB_TOKEN`），不可假設 `DEPLOY_KEY` 一定存在。
 3. **手動觸發與版本自動遞增（`build.yml`）**：
@@ -87,6 +88,7 @@ git merge --no-commit --no-ff upstream/dev
 8. **單平台編譯時的部分 MAR 簽章與驗證**：保留 `release` Job 安裝 `libnss3-tools`、檢查 `signmar` 是否存在，以及 `mar_sign.sh` / `mar_verify.sh` 對 `ZEN_ALLOW_PARTIAL_PLATFORMS=true` 的支援。
 9. **Twilight Tag 對齊**：Twilight Release 使用 `tag_name: "twilight"`（與 `surfer` 生成的 `update.xml` URL 一致）。
 10. **CI 安全防護**：禁止在 `run:` 中直接插值 `${{ inputs.* }}` / `${{ secrets.* }}`（全部透過 `env:` 傳遞），禁止 `set -x` 暴露 API Key／憑證密碼，並保留 `EXIT` trap 清理 `~/.zen-keys` 與簽名私鑰暫存檔。
+11. **永久交叉編譯工具鏈快取（`toolchains-cache` Pre-release）**：`windows-release-build.yml` 的 `win-cross` 與 `macos-release-build.yml` 的 `mac-cross` 改用 `scripts/toolchain_release_cache.sh` 存於專用 `toolchains-cache` GitHub Pre-release（1800 MiB 分片 + SHA-256 校驗 + 原子 manifest + 自動清理舊版本），永不過期且不佔用 10 GB Actions 免費快取配額；合併上游時切勿退回 `actions/cache` / `useblacksmith/cache`。
 
 ---
 
@@ -163,3 +165,4 @@ git merge --no-commit --no-ff upstream/dev
   - `cleanup-artifacts` Job（`if: always()`）確保零保留工作流程附件
   - `zen-browser/*` 與 `flathub/*` 步驟皆受 `github.repository == 'zen-browser/desktop'` 保護
 - [ ] `scripts/mar_sign.sh` 與 `scripts/mar_verify.sh` 保留 `ZEN_ALLOW_PARTIAL_PLATFORMS` 支援與安全 `umask 077` / `EXIT` trap。
+- [ ] `windows-release-build.yml` 與 `macos-release-build.yml` 仍透過 `scripts/toolchain_release_cache.sh` 讀寫 `toolchains-cache` Pre-release（而非 `actions/cache`），且保留 `permissions: contents: write`。
