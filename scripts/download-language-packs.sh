@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-set -euo pipefail
+set -eu
 
 if [ -n "${ZEN_L10N_CURR_DIR:-}" ]; then
   cd "$ZEN_L10N_CURR_DIR"
@@ -22,8 +22,8 @@ mkdir firefox-l10n
 cd firefox-l10n
 git init -q
 git remote add origin https://github.com/mozilla-l10n/firefox-l10n
-git fetch --depth 1 origin "$LAST_FIREFOX_L10N_COMMIT"
-git checkout -q FETCH_HEAD
+git fetch --depth 1 origin "$LAST_FIREFOX_L10N_COMMIT" || git fetch origin
+git checkout -q "$LAST_FIREFOX_L10N_COMMIT"
 cd "$CURRENT_DIR"
 
 rsyncExists=$(command -v rsync || true)
@@ -60,7 +60,7 @@ update_language() {
   cd "$CURRENT_DIR"
 }
 
-while IFS= read -r lang; do
+while IFS= read -r lang || [ -n "$lang" ]; do
   [ -n "$lang" ] || continue
   update_language "$lang"
 done < ./locales/supported-languages
@@ -69,13 +69,13 @@ cd "$CURRENT_DIR"
 
 # Move all the files to the correct location
 python3 scripts/copy_language_pack.py en-US
-while IFS= read -r lang; do
+while IFS= read -r lang || [ -n "$lang" ]; do
   [ -n "$lang" ] || continue
   python3 scripts/copy_language_pack.py "$lang"
 done < ./locales/supported-languages
 
 echo "Cleaning up"
-while IFS= read -r lang; do
+while IFS= read -r lang || [ -n "$lang" ]; do
   [ -n "$lang" ] || continue
   find "./locales/$lang" -type f -not -name "zen*" -delete
 done < ./locales/supported-languages

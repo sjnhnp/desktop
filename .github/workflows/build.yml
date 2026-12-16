@@ -192,9 +192,20 @@ jobs:
             }
 
             const parseVer = (v) => {
-              const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?([a-zA-Z]*)$/.exec(v);
+              let m = /^v?(\d+)\.(\d+)([a-zA-Z]+)\.(\d+)$/.exec(v);
+              if (m) {
+                return {
+                  style: "suffix_rev",
+                  major: Number(m[1]),
+                  minor: Number(m[2]),
+                  patch: Number(m[4]),
+                  suffix: m[3],
+                };
+              }
+              m = /^v?(\d+)\.(\d+)(?:\.(\d+))?([a-zA-Z]*)$/.exec(v);
               if (!m) return null;
               return {
+                style: m[3] !== undefined ? "three_part" : "two_part",
                 major: Number(m[1]),
                 minor: Number(m[2]),
                 patch: m[3] !== undefined ? Number(m[3]) : null,
@@ -202,10 +213,14 @@ jobs:
               };
             };
 
-            const formatVer = (p) =>
-              p.patch !== null
+            const formatVer = (p) => {
+              if (p.style === "suffix_rev") {
+                return `${p.major}.${p.minor}${p.suffix}.${p.patch}`;
+              }
+              return p.patch !== null
                 ? `${p.major}.${p.minor}.${p.patch}${p.suffix}`
                 : `${p.major}.${p.minor}${p.suffix}`;
+            };
 
             const cmpVer = (a, b) => {
               if (a.major !== b.major) return a.major - b.major;
