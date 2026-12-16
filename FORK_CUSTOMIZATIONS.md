@@ -29,6 +29,7 @@ git merge --no-commit --no-ff upstream/dev
 3. **`surfer.json` 特別規則 — 雙邊欄位分開合併**
    - `version`（`product` / `version` / `candidate` / `candidateBuild`）：**採用上游**（同步最新 Firefox 版本）。
    - `brands.release.release.github.repo`、`brands.twilight.release.github.repo`：**保留本 Fork**（`"sjnhnp/desktop"`）。
+   - `updateHostname`：**保留本 Fork**（`"sjnhnp.github.io/desktop"`）。
    - `brands.*.release.displayVersion`：取本 Fork 與上游中較高的版本號（後續 CI 留空觸發也會自動比對 `git tag` 遞增）。
 
 ---
@@ -46,10 +47,11 @@ git merge --no-commit --no-ff upstream/dev
   - 若不慎被上游公鑰覆蓋，CI 的 `mar_verify.sh` 會簽名驗證失敗，且編譯出的更新器將無法信任本 Fork 發佈的 `.mar` 更新檔。
 - **GitHub Actions 權限**：Repository Settings -> Actions -> Workflow permissions 需維持 `Read and write permissions`。
 
-### 2. 倉庫標識與建置設定
+### 2. 倉庫標識、自動更新與建置設定
 - **`surfer.json`**：
   - `brands.release.release.github.repo` = `"sjnhnp/desktop"`
   - `brands.twilight.release.github.repo` = `"sjnhnp/desktop"`
+  - `updateHostname` = `"sjnhnp.github.io/desktop"`（由本倉庫獨立的 `updates` 分支 + GitHub Pages 託管 `updates/browser/<target>/<channel>/update.xml`，指向本倉庫的 GitHub Releases `.mar` 檔案）
 - **`configs/common/mozconfig`**：
   - `export MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-https://github.com/sjnhnp/desktop}`
   - 僅在偵測到 `sccache` 執行檔確實存在時才設定 `RUSTC_WRAPPER`（避免無 `sccache` 時 Rust 編譯失敗）。
@@ -89,6 +91,7 @@ git merge --no-commit --no-ff upstream/dev
 9. **Twilight Tag 對齊**：Twilight Release 使用 `tag_name: "twilight"`（與 `surfer` 生成的 `update.xml` URL 一致）。
 10. **CI 安全防護**：禁止在 `run:` 中直接插值 `${{ inputs.* }}` / `${{ secrets.* }}`（全部透過 `env:` 傳遞），禁止 `set -x` 暴露 API Key／憑證密碼，並保留 `EXIT` trap 清理 `~/.zen-keys` 與簽名私鑰暫存檔。
 11. **永久交叉編譯工具鏈快取（`toolchains-cache` Pre-release）**：`windows-release-build.yml` 的 `win-cross` 與 `macos-release-build.yml` 的 `mac-cross` 改用 `scripts/toolchain_release_cache.sh` 存於專用 `toolchains-cache` GitHub Pre-release（1800 MiB 分片 + SHA-256 校驗 + 原子 manifest + 自動清理舊版本），永不過期且不佔用 10 GB Actions 免費快取配額；合併上游時切勿退回 `actions/cache` / `useblacksmith/cache`。
+12. **Fork 自動更新清單元發布（`updates` 分支 + GitHub Pages）**：`build.yml` 的 `release` Job 在 GitHub Release 發布完成且 MAR 簽章校驗通過後，會自動將 `update.xml` 複製提交至本倉庫的 `updates` 分支，透過 GitHub Pages（`https://sjnhnp.github.io/desktop/updates/browser/.../update.xml`）提供用戶端自動熱更新；合併上游時必須保留此步驟。
 
 ---
 
@@ -154,7 +157,7 @@ git merge --no-commit --no-ff upstream/dev
   ```bash
   openssl x509 -in build/signing/public_key.der -inform DER -noout -fingerprint -sha256
   ```
-- [ ] `surfer.json` 中 `brands.release.release.github.repo` 與 `brands.twilight.release.github.repo` 均為 `"sjnhnp/desktop"`。
+- [ ] `surfer.json` 中 `brands.release.release.github.repo` 與 `brands.twilight.release.github.repo` 均為 `"sjnhnp/desktop"`，且 `updateHostname` 為 `"sjnhnp.github.io/desktop"`。
 - [ ] `.github/workflows/*.yml` 中**不存在** `blacksmith-` 或 `useblacksmith/`：
   ```bash
   git grep -i "blacksmith" .github/workflows/

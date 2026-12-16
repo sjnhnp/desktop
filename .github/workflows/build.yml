@@ -912,6 +912,51 @@ jobs:
             ./.github/workflows/object/windows-x64-signed-arm64/zen.installer-arm64.exe
             ./zen.macos-universal.dmg/*
 
+      - name: Checkout fork updates branch
+        if: ${{ github.repository != 'zen-browser/desktop' && (inputs.create_release || inputs.update_branch == 'twilight') }}
+        uses: actions/checkout@v5
+        with:
+          ref: updates
+          path: fork-updates
+          token: ${{ secrets.DEPLOY_KEY || github.token }}
+
+      - name: Copy signed update manifests (fork)
+        if: ${{ github.repository != 'zen-browser/desktop' && (inputs.create_release || inputs.update_branch == 'twilight') }}
+        env:
+          SIGNMAR: ${{ github.workspace }}/linux-bin-x86_64/signmar
+        run: |
+          set -euo pipefail
+          if [ ! -f "$SIGNMAR" ]; then
+            echo "signmar not present (MARs were not signed in this partial build); skipping fork update.xml publish."
+            exit 0
+          fi
+          mkdir -p fork-updates/updates
+          for dir in \
+            linux_update_manifest_x86_64 \
+            linux_update_manifest_aarch64 \
+            windows_update_manifest_x86_64 \
+            windows_update_manifest_arm64 \
+            macos_update_manifest; do
+            if [ -d "$dir" ]; then
+              echo "Copying $dir -> fork-updates/updates/"
+              cp -a "$dir/." fork-updates/updates/
+            fi
+          done
+
+      - name: Commit and publish fork update manifests to GitHub Pages
+        uses: stefanzweifel/git-auto-commit-action@v5
+        if: ${{ github.repository != 'zen-browser/desktop' && (inputs.create_release || inputs.update_branch == 'twilight') }}
+        with:
+          branch: updates
+          repository: ./fork-updates
+          commit_message: |
+            chore: publish ${{ inputs.update_branch }} update manifests for ${{ needs.build-data.outputs.version }}
+
+            Built from: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+            Workflow:   ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          commit_user_name: github-actions[bot]
+          commit_user_email: github-actions[bot]@users.noreply.github.com
+
       - name: Copy update manifests (upstream only)
         if: ${{ github.repository == 'zen-browser/desktop' }}
         env:
