@@ -261,7 +261,15 @@ jobs:
               --team-id "$APPLE_TEAM_ID" \
               --password "$APPLE_DEV_PASSWORD" \
               --no-s3-acceleration \
-              --wait
+              --output-format json \
+              --wait | tee notary-submission.json
+            if [ "$(jq -r .status notary-submission.json)" != "Accepted" ]; then
+              xcrun notarytool log "$(jq -r .id notary-submission.json)" \
+                --apple-id "$APPLE_ACCOUNT_ID" \
+                --team-id "$APPLE_TEAM_ID" \
+                --password "$APPLE_DEV_PASSWORD"
+              exit 1
+            fi
             xcrun stapler staple "zen.macos-universal.dmg"
           else
             echo "Apple Developer credentials not configured; skipping DMG signing/notarization."

@@ -52,6 +52,8 @@ git merge --no-commit --no-ff upstream/dev
   - `brands.release.release.github.repo` = `"sjnhnp/desktop"`
   - `brands.twilight.release.github.repo` = `"sjnhnp/desktop"`
   - `updateHostname` = `"sjnhnp.github.io/desktop"`（由本倉庫獨立的 `updates` 分支 + GitHub Pages 託管 `updates/browser/<target>/<channel>/update.xml`，指向本倉庫的 GitHub Releases `.mar` 檔案）
+- **`prefs/zen/updates.yaml`**：
+  - 覆寫 `app.update.url.manual`（`https://github.com/sjnhnp/desktop/releases/latest`）、`app.update.url.details`、`app.releaseNotesURL.aboutDialog`、`app.releaseNotesURL.prompt`，確保自動更新失敗彈窗點擊 **Download / Learn more** 或「關於」視窗連結皆指向本 Fork 的 GitHub Releases，而非 `zen-browser.app` 官網。
 - **`configs/common/mozconfig`**：
   - `export MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-https://github.com/sjnhnp/desktop}`
   - 僅在偵測到 `sccache` 執行檔確實存在時才設定 `RUSTC_WRAPPER`（避免無 `sccache` 時 Rust 編譯失敗）。
@@ -74,7 +76,7 @@ git merge --no-commit --no-ff upstream/dev
 - `scripts/mar_sign.sh` & `scripts/mar_verify.sh`
 - `scripts/toolchain_release_cache.sh`
 
-**合併時必須保留的 11 條 CI 規則：**
+**合併時必須保留的 12 條 CI 規則：**
 1. **標準 GitHub Runner 與官方 Actions**：所有 `blacksmith-*-ubuntu-2404` 必須維持 `ubuntu-24.04`；所有 `useblacksmith/setup-node@v5` 維持 `actions/setup-node@v4`；所有 `useblacksmith/cache@v5` 維持 `actions/cache@v4`。
 2. **Token 回退**：同倉庫 Checkout / Release / PR / Issue 操作必須使用 `${{ secrets.DEPLOY_KEY || github.token }}`（或 `secrets.GITHUB_TOKEN`），不可假設 `DEPLOY_KEY` 一定存在。
 3. **手動觸發與版本自動遞增（`build.yml`）**：
@@ -168,4 +170,5 @@ git merge --no-commit --no-ff upstream/dev
   - `cleanup-artifacts` Job（`if: always()`）確保零保留工作流程附件
   - `zen-browser/*` 與 `flathub/*` 步驟皆受 `github.repository == 'zen-browser/desktop'` 保護
 - [ ] `scripts/mar_sign.sh` 與 `scripts/mar_verify.sh` 保留 `ZEN_ALLOW_PARTIAL_PLATFORMS` 支援與安全 `umask 077` / `EXIT` trap。
+- [ ] `prefs/zen/updates.yaml` 仍覆寫 `app.update.url.manual` 與 `app.update.url.details` 指向 `https://github.com/sjnhnp/desktop/releases`。
 - [ ] `windows-release-build.yml` 與 `macos-release-build.yml` 仍透過 `scripts/toolchain_release_cache.sh` 讀寫 `toolchains-cache` Pre-release（而非 `actions/cache`），且保留 `permissions: contents: write`。
