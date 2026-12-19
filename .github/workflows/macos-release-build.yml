@@ -46,7 +46,7 @@ on:
 jobs:
   mac-sdk:
     name: Fetch macOS SDK
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -80,8 +80,7 @@ jobs:
           FF_VERSION: ${{ steps.firefox.outputs.version }}
         run: |
           set -ex
-          python3 scripts/fetch_macos_sdk.py ~/mac-sdk/MacOSX.sdk
-          COPYFILE_DISABLE=1 tar --no-xattrs -czf ~/mac-sdk/MacOSX.sdk.tar.gz -C ~/mac-sdk MacOSX.sdk
+          python3 scripts/fetch_macos_sdk.py ~/mac-sdk/MacOSX.sdk.tar.gz
           ASSET_NAME="mac-sdk-firefox-${FF_VERSION}.tar.gz"
           cp ~/mac-sdk/MacOSX.sdk.tar.gz ~/mac-sdk/"$ASSET_NAME"
           if ! gh release view toolchains-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

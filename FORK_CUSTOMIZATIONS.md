@@ -58,7 +58,7 @@ git merge --no-commit --no-ff upstream/dev
   - `export MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-https://github.com/sjnhnp/desktop}`
   - 僅在偵測到 `sccache` 執行檔確實存在時才設定 `RUSTC_WRAPPER`（避免無 `sccache` 時 Rust 編譯失敗）。
 - **`scripts/fetch_macos_sdk.py`**：
-  - 使用 4 MiB 分塊 HTTPS `Range`（`--http1.1`）下載 `CLTools_macOSNMOS_SDK.pkg`，繞過 Apple `swcdn.apple.com` 在 GitHub macOS Runner 上單連線約 16 MiB 中斷（`curl exit 18`）與 HTTP 403 問題，並在完整合併後驗證 SHA-512。
+  - 內建純 Python（僅用標準庫）XAR -> PBZX/Gzip -> CPIO（`070707`/`070701`/`070702`）跨平台解包與直接封裝 `.tar.gz` 功能，無需 `pkgutil` / macOS Runner，可直接於 `ubuntu-24.04` 上高速從健康 Apple CDN 節點下載並驗證 SHA-512（繞過 GitHub MacStadium macOS Runner 命中 `17.253.5.x` 殘缺節點在 16 MiB 處中斷的問題），並支援直接下載失敗時自動回退 4 MiB 分塊 HTTPS `Range`。
 
 ### 3. GitHub Actions 手動編譯、直接發佈與零保留附件
 涵蓋檔案：
@@ -94,7 +94,7 @@ git merge --no-commit --no-ff upstream/dev
 8. **單平台編譯時的部分 MAR 簽章與驗證**：保留 `release` Job 安裝 `libnss3-tools`、檢查 `signmar` 是否存在，以及 `mar_sign.sh` / `mar_verify.sh` 對 `ZEN_ALLOW_PARTIAL_PLATFORMS=true` 的支援。
 9. **Twilight Tag 對齊**：Twilight Release 使用 `tag_name: "twilight"`（與 `surfer` 生成的 `update.xml` URL 一致）。
 10. **CI 安全防護**：禁止在 `run:` 中直接插值 `${{ inputs.* }}` / `${{ secrets.* }}`（全部透過 `env:` 傳遞），禁止 `set -x` 暴露 API Key／憑證密碼，並保留 `EXIT` trap 清理 `~/.zen-keys` 與簽名私鑰暫存檔。
-11. **永久交叉編譯工具鏈快取（`toolchains-cache` Pre-release）**：`windows-release-build.yml` 的 `win-cross`、`macos-release-build.yml` 的 `mac-cross` 與 `mac-sdk-firefox-<ver>.tar.gz` 均透過 `toolchains-cache` GitHub Pre-release 永久快取（`mac-sdk` 與 `macos-universal-release-build.yml` 改用高配額的 `macos-15` Runner，並在 Universal 階段直接復用 `macos-sdk` artifact）；合併上游時切勿退回 `actions/cache` / `useblacksmith/cache` 或 `macos-26` 單點排隊。
+11. **永久交叉編譯工具鏈快取（`toolchains-cache` Pre-release）**：`windows-release-build.yml` 的 `win-cross`、`macos-release-build.yml` 的 `mac-cross` 與 `mac-sdk-firefox-<ver>.tar.gz` 均透過 `toolchains-cache` GitHub Pre-release 永久快取；其中 `mac-sdk` 改跑在 **`ubuntu-24.04`** 並以純 Python `scripts/fetch_macos_sdk.py` 直接產出 `MacOSX.sdk.tar.gz`（徹底避開 MacStadium 殘缺 Apple CDN 節點與 macOS Runner 排隊），`macos-universal-release-build.yml` 維持 `macos-15` 並直接復用 `macos-sdk` artifact；合併上游時切勿退回 `actions/cache` / `useblacksmith/cache` 或 `macos-26` 單點排隊。
 12. **Fork 自動更新清單元發布（`updates` 分支 + GitHub Pages）**：`build.yml` 的 `release` Job 在 GitHub Release 發布完成且 MAR 簽章校驗通過後，會自動將 `update.xml` 複製提交至本倉庫的 `updates` 分支，透過 GitHub Pages（`https://sjnhnp.github.io/desktop/updates/browser/.../update.xml`）提供用戶端自動熱更新；合併上游時必須保留此步驟。
 
 ---
