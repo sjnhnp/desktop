@@ -52,8 +52,13 @@ git merge --no-commit --no-ff upstream/dev
   - `brands.release.release.github.repo` = `"sjnhnp/desktop"`
   - `brands.twilight.release.github.repo` = `"sjnhnp/desktop"`
   - `updateHostname` = `"sjnhnp.github.io/desktop"`（由本倉庫獨立的 `updates` 分支 + GitHub Pages 託管 `updates/browser/<target>/<channel>/update.xml`，指向本倉庫的 GitHub Releases `.mar` 檔案）
+- **`src/build/moz-build.patch`**：
+  - 將 `appini_defines["MOZ_APPUPDATE_HOST"]` 的預設值由 `"updates.zen-browser.app"` 改為 `"sjnhnp.github.io/desktop"`（因 Firefox 162 的 `moz.configure` 未暴露 `MOZ_APPUPDATE_HOST`，`CONFIG["MOZ_APPUPDATE_HOST"]` 在 `build/moz.build` 中恆為空，否則最終 `application.ini` 會回退指向官方 `updates.zen-browser.app`）。
+- **`scripts/patch_fork_branding.py`** & **`package.json`（`postimport`）**：
+  - 每次 `npm run import`（`surfer import` 之後）自動將 `engine/browser/branding/*/pref/firefox-branding.js` 中被 `surfer` 硬寫死的 `zen-browser.app` 更新／下載／發行說明連結覆寫回 `https://github.com/sjnhnp/desktop/releases...`（因 Firefox `pref_ReadDefaultPrefs` 以**反字母順序**載入 `defaults/preferences/*.js`，`firefox-branding.js` 的 `-` 會蓋過 `firefox.js` / `zen.js` 的 `.`！），並同步將 `engine/build/application.ini.in` 與 `engine/build/moz.build` 內的更新主機鎖定為 `surfer.json` 的 `updateHostname`（`sjnhnp.github.io/desktop`），同時校驗無殘留官方更新網域。
+  - 注意：使用 npm `postimport` hook 而非串在 `import` 末尾，以確保 `npm run import -- --verbose` 的 `--verbose` 只傳給 `surfer import`。
 - **`prefs/zen/updates.yaml`**：
-  - 覆寫 `app.update.url.manual`（`https://github.com/sjnhnp/desktop/releases/latest`）、`app.update.url.details`、`app.releaseNotesURL.aboutDialog`、`app.releaseNotesURL.prompt`，確保自動更新失敗彈窗點擊 **Download / Learn more** 或「關於」視窗連結皆指向本 Fork 的 GitHub Releases，而非 `zen-browser.app` 官網。
+  - 覆寫 `app.update.url.manual`（`https://github.com/sjnhnp/desktop/releases/latest`）、`app.update.url.details`、`app.releaseNotesURL.aboutDialog`、`app.releaseNotesURL.prompt`（與 `patch_fork_branding.py` 互為雙保險）。
 - **`configs/common/mozconfig`**（及各平台 `mozconfig`）：
   - `export MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-https://github.com/sjnhnp/desktop}`
   - 僅在偵測到 `sccache` 執行檔確實存在時才設定 `RUSTC_WRAPPER`（避免無 `sccache` 時 Rust 編譯失敗）。
@@ -174,4 +179,5 @@ git merge --no-commit --no-ff upstream/dev
   - `zen-browser/*` 與 `flathub/*` 步驟皆受 `github.repository == 'zen-browser/desktop'` 保護
 - [ ] `scripts/mar_sign.sh` 與 `scripts/mar_verify.sh` 保留 `ZEN_ALLOW_PARTIAL_PLATFORMS` 支援與安全 `umask 077` / `EXIT` trap。
 - [ ] `prefs/zen/updates.yaml` 仍覆寫 `app.update.url.manual` 與 `app.update.url.details` 指向 `https://github.com/sjnhnp/desktop/releases`。
+- [ ] `src/build/moz-build.patch` 仍將 `appini_defines["MOZ_APPUPDATE_HOST"]` 設為 `"sjnhnp.github.io/desktop"`（非 `"updates.zen-browser.app"`），且 `package.json` 保留 `"postimport": "python3 scripts/patch_fork_branding.py"`。
 - [ ] `windows-release-build.yml` 與 `macos-release-build.yml` 仍透過 `scripts/toolchain_release_cache.sh` 讀寫 `toolchains-cache` Pre-release（而非 `actions/cache`），且保留 `permissions: contents: write`。
