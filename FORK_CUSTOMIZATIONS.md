@@ -54,11 +54,11 @@ git merge --no-commit --no-ff upstream/dev
   - `updateHostname` = `"sjnhnp.github.io/desktop"`（由本倉庫獨立的 `updates` 分支 + GitHub Pages 託管 `updates/browser/<target>/<channel>/update.xml`，指向本倉庫的 GitHub Releases `.mar` 檔案）
 - **`prefs/zen/updates.yaml`**：
   - 覆寫 `app.update.url.manual`（`https://github.com/sjnhnp/desktop/releases/latest`）、`app.update.url.details`、`app.releaseNotesURL.aboutDialog`、`app.releaseNotesURL.prompt`，確保自動更新失敗彈窗點擊 **Download / Learn more** 或「關於」視窗連結皆指向本 Fork 的 GitHub Releases，而非 `zen-browser.app` 官網。
-- **`configs/macos/mozconfig`**：
-  - 在 `elif test "$ZEN_RELEASE"; then`（原生 macOS 打包）優先檢查 `$HOME/mac-sdk/MacOSX[0-9]*.sdk`，避免 `macos-universal-release-build.yml` 在 `macos-15`/`macos-26` 上向 Apple CDN 重新下載 SDK 造成 SHA-512 失敗或 SDK 過舊錯誤。
 - **`configs/common/mozconfig`**：
   - `export MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-https://github.com/sjnhnp/desktop}`
   - 僅在偵測到 `sccache` 執行檔確實存在時才設定 `RUSTC_WRAPPER`（避免無 `sccache` 時 Rust 編譯失敗）。
+- **`scripts/fetch_macos_sdk.py`**：
+  - 使用 4 MiB 分塊 HTTPS `Range`（`--http1.1`）下載 `CLTools_macOSNMOS_SDK.pkg`，繞過 Apple `swcdn.apple.com` 在 GitHub macOS Runner 上單連線約 16 MiB 中斷（`curl exit 18`）與 HTTP 403 問題，並在完整合併後驗證 SHA-512。
 
 ### 3. GitHub Actions 手動編譯、直接發佈與零保留附件
 涵蓋檔案：

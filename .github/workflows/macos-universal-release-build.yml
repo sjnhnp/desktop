@@ -133,6 +133,7 @@ jobs:
             echo "ac_add_options --with-macos-sdk=$ZEN_MAC_SDK" >> mar-mozconfig
           fi
           echo "mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-mar-tools" >> mar-mozconfig
+          echo "ac_add_options --with-macos-sdk=$(ls -d ~/mac-sdk/MacOSX[0-9]*.sdk | head -n 1)" >> mar-mozconfig
           MOZCONFIG=$PWD/mar-mozconfig ./mach build -v
           cp obj-mar-tools/dist/host/bin/mar ../zen-macos-host-mar
           rm -rf obj-mar-tools mar-mozconfig
