@@ -15,7 +15,7 @@ on:
 jobs:
   mac-build:
     name: Unify macOS (Universal)
-    runs-on: "macos-26"
+    runs-on: macos-15
 
     strategy:
       fail-fast: false
@@ -98,6 +98,21 @@ jobs:
       - name: Import
         run: npm run import
 
+      - name: Download macOS SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-sdk
+          path: ~/mac-sdk
+
+      - name: Setup macOS SDK
+        run: |
+          set -ex
+          tar -xzf ~/mac-sdk/MacOSX.sdk.tar.gz -C ~/mac-sdk
+          rm -f ~/mac-sdk/MacOSX.sdk.tar.gz
+          SDK_VER=$(jq -r .Version ~/mac-sdk/MacOSX.sdk/SDKSettings.json)
+          mv ~/mac-sdk/MacOSX.sdk ~/mac-sdk/MacOSX${SDK_VER}.sdk
+          ls -d ~/mac-sdk/MacOSX[0-9]*.sdk
+
       - name: Populate mozconfig
         env:
           SURFER_MOZCONFIG_ONLY: true
@@ -112,7 +127,11 @@ jobs:
         run: |
           set -ex
           cd engine
+          ZEN_MAC_SDK=$(ls -d "$HOME"/mac-sdk/MacOSX[0-9]*.sdk 2>/dev/null | head -n 1)
           echo "ac_add_options --enable-project=tools/update-packaging" > mar-mozconfig
+          if [ -d "$ZEN_MAC_SDK" ]; then
+            echo "ac_add_options --with-macos-sdk=$ZEN_MAC_SDK" >> mar-mozconfig
+          fi
           echo "mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-mar-tools" >> mar-mozconfig
           MOZCONFIG=$PWD/mar-mozconfig ./mach build -v
           cp obj-mar-tools/dist/host/bin/mar ../zen-macos-host-mar

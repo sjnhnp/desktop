@@ -54,6 +54,8 @@ git merge --no-commit --no-ff upstream/dev
   - `updateHostname` = `"sjnhnp.github.io/desktop"`（由本倉庫獨立的 `updates` 分支 + GitHub Pages 託管 `updates/browser/<target>/<channel>/update.xml`，指向本倉庫的 GitHub Releases `.mar` 檔案）
 - **`prefs/zen/updates.yaml`**：
   - 覆寫 `app.update.url.manual`（`https://github.com/sjnhnp/desktop/releases/latest`）、`app.update.url.details`、`app.releaseNotesURL.aboutDialog`、`app.releaseNotesURL.prompt`，確保自動更新失敗彈窗點擊 **Download / Learn more** 或「關於」視窗連結皆指向本 Fork 的 GitHub Releases，而非 `zen-browser.app` 官網。
+- **`configs/macos/mozconfig`**：
+  - 在 `elif test "$ZEN_RELEASE"; then`（原生 macOS 打包）優先檢查 `$HOME/mac-sdk/MacOSX[0-9]*.sdk`，避免 `macos-universal-release-build.yml` 在 `macos-15`/`macos-26` 上向 Apple CDN 重新下載 SDK 造成 SHA-512 失敗或 SDK 過舊錯誤。
 - **`configs/common/mozconfig`**：
   - `export MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-https://github.com/sjnhnp/desktop}`
   - 僅在偵測到 `sccache` 執行檔確實存在時才設定 `RUSTC_WRAPPER`（避免無 `sccache` 時 Rust 編譯失敗）。
@@ -92,7 +94,7 @@ git merge --no-commit --no-ff upstream/dev
 8. **單平台編譯時的部分 MAR 簽章與驗證**：保留 `release` Job 安裝 `libnss3-tools`、檢查 `signmar` 是否存在，以及 `mar_sign.sh` / `mar_verify.sh` 對 `ZEN_ALLOW_PARTIAL_PLATFORMS=true` 的支援。
 9. **Twilight Tag 對齊**：Twilight Release 使用 `tag_name: "twilight"`（與 `surfer` 生成的 `update.xml` URL 一致）。
 10. **CI 安全防護**：禁止在 `run:` 中直接插值 `${{ inputs.* }}` / `${{ secrets.* }}`（全部透過 `env:` 傳遞），禁止 `set -x` 暴露 API Key／憑證密碼，並保留 `EXIT` trap 清理 `~/.zen-keys` 與簽名私鑰暫存檔。
-11. **永久交叉編譯工具鏈快取（`toolchains-cache` Pre-release）**：`windows-release-build.yml` 的 `win-cross` 與 `macos-release-build.yml` 的 `mac-cross` 改用 `scripts/toolchain_release_cache.sh` 存於專用 `toolchains-cache` GitHub Pre-release（1800 MiB 分片 + SHA-256 校驗 + 原子 manifest + 自動清理舊版本），永不過期且不佔用 10 GB Actions 免費快取配額；合併上游時切勿退回 `actions/cache` / `useblacksmith/cache`。
+11. **永久交叉編譯工具鏈快取（`toolchains-cache` Pre-release）**：`windows-release-build.yml` 的 `win-cross`、`macos-release-build.yml` 的 `mac-cross` 與 `mac-sdk-firefox-<ver>.tar.gz` 均透過 `toolchains-cache` GitHub Pre-release 永久快取（`mac-sdk` 與 `macos-universal-release-build.yml` 改用高配額的 `macos-15` Runner，並在 Universal 階段直接復用 `macos-sdk` artifact）；合併上游時切勿退回 `actions/cache` / `useblacksmith/cache` 或 `macos-26` 單點排隊。
 12. **Fork 自動更新清單元發布（`updates` 分支 + GitHub Pages）**：`build.yml` 的 `release` Job 在 GitHub Release 發布完成且 MAR 簽章校驗通過後，會自動將 `update.xml` 複製提交至本倉庫的 `updates` 分支，透過 GitHub Pages（`https://sjnhnp.github.io/desktop/updates/browser/.../update.xml`）提供用戶端自動熱更新；合併上游時必須保留此步驟。
 
 ---

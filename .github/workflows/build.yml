@@ -23,6 +23,7 @@ on:
         type: choice
         options:
           - "all"
+          - "windows-linux"
           - "windows"
           - "linux"
           - "macos"
@@ -512,7 +513,7 @@ jobs:
   windows-step-1:
     name: Windows build step 1 (PGO build)
     uses: ./.github/workflows/windows-release-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
     needs: [build-data, buildid, pgo-cache]
     permissions:
       contents: write
@@ -528,7 +529,7 @@ jobs:
   windows-step-2:
     name: Windows build step 2 (Generate profile data)
     uses: ./.github/workflows/windows-profile-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
     permissions:
       contents: write
     secrets: inherit
@@ -542,7 +543,7 @@ jobs:
   windows-step-cs-1:
     name: Windows build step 3a (CS-instrumented build)
     uses: ./.github/workflows/windows-release-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
     permissions:
       contents: write
     secrets: inherit
@@ -561,7 +562,7 @@ jobs:
   windows-step-cs-2:
     name: Windows build step 3b (Generate CS profile data)
     uses: ./.github/workflows/windows-profile-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
     permissions:
       contents: write
     secrets: inherit
@@ -580,7 +581,7 @@ jobs:
     permissions:
       contents: write
     secrets: inherit
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows') && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !failure() && !cancelled() }}
     needs: [build-data, windows-step-2, windows-step-cs-2, buildid, pgo-cache]
     with:
       build-version: ${{ needs.build-data.outputs.version }}
@@ -596,7 +597,7 @@ jobs:
   linux:
     name: Linux build
     uses: ./.github/workflows/linux-release-build.yml
-    if: ${{ (inputs.platforms || 'all') == 'all' || inputs.platforms == 'linux' }}
+    if: ${{ (inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'linux' }}
     permissions:
       contents: write
     secrets: inherit
@@ -662,7 +663,7 @@ jobs:
     permissions:
       contents: write
     secrets: inherit
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && needs.mac-step-3.result == 'success' && !failure() && !cancelled() }}
     needs: [build-data, mac-step-3]
     with:
       build-version: ${{ needs.build-data.outputs.version }}
@@ -673,7 +674,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-24.04
-    if: ${{ (inputs.platforms || 'all') == 'all' || inputs.platforms == 'linux' }}
+    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'linux') && needs.linux.result == 'success' }}
     strategy:
       matrix:
         arch: [x86_64, aarch64]
@@ -758,7 +759,7 @@ jobs:
       contents: write
       actions: write
     name: Sign MARs & Publish Release
-    if: ${{ !failure() && !cancelled() && (inputs.create_release || inputs.update_branch == 'twilight') }}
+    if: ${{ !failure() && !cancelled() && !contains(needs.*.result, 'cancelled') && (inputs.create_release || inputs.update_branch == 'twilight') }}
     needs:
       [
         build-data,

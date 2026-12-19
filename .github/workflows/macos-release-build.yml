@@ -46,7 +46,7 @@ on:
 jobs:
   mac-sdk:
     name: Fetch macOS SDK
-    runs-on: 'macos-26'
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -57,19 +57,40 @@ jobs:
         id: firefox
         run: echo "version=$(jq -r .version.version surfer.json)" >> "$GITHUB_OUTPUT"
 
-      - name: macOS SDK Cache
+      - name: Restore macOS SDK from GitHub Release cache
         id: cache-mac-sdk
-        uses: actions/cache@v4
-        with:
-          path: ~/mac-sdk/MacOSX.sdk.tar.gz
-          key: mac-sdk-firefox-${{ steps.firefox.outputs.version }}
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_KEY || github.token }}
+          FF_VERSION: ${{ steps.firefox.outputs.version }}
+        run: |
+          mkdir -p ~/mac-sdk
+          ASSET_NAME="mac-sdk-firefox-${FF_VERSION}.tar.gz"
+          if gh release download toolchains-cache --repo "$GITHUB_REPOSITORY" --pattern "$ASSET_NAME" --dir ~/mac-sdk --clobber >/dev/null 2>&1; then
+            mv ~/mac-sdk/"$ASSET_NAME" ~/mac-sdk/MacOSX.sdk.tar.gz
+            echo "Restored $ASSET_NAME from toolchains-cache Release."
+            echo "cache-hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cache-hit=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Fetch macOS SDK
         if: steps.cache-mac-sdk.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_KEY || github.token }}
+          FF_VERSION: ${{ steps.firefox.outputs.version }}
         run: |
           set -ex
           python3 scripts/fetch_macos_sdk.py ~/mac-sdk/MacOSX.sdk
           COPYFILE_DISABLE=1 tar --no-xattrs -czf ~/mac-sdk/MacOSX.sdk.tar.gz -C ~/mac-sdk MacOSX.sdk
+          ASSET_NAME="mac-sdk-firefox-${FF_VERSION}.tar.gz"
+          cp ~/mac-sdk/MacOSX.sdk.tar.gz ~/mac-sdk/"$ASSET_NAME"
+          if ! gh release view toolchains-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create toolchains-cache --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Build Toolchains Cache" \
+              --notes "Permanent cache for cross-compilation toolchains." || true
+          fi
+          gh release upload toolchains-cache ~/mac-sdk/"$ASSET_NAME" --repo "$GITHUB_REPOSITORY" --clobber || true
+          rm -f ~/mac-sdk/"$ASSET_NAME"
 
       - name: Upload macOS SDK
         uses: actions/upload-artifact@v4
