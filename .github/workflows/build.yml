@@ -19,14 +19,16 @@ on:
       platforms:
         description: "Target desktop platforms to compile and publish"
         required: true
-        default: "all"
+        default: "windows-x64-macos"
         type: choice
         options:
-          - "all"
-          - "windows-linux"
-          - "windows"
-          - "linux"
+          - "windows-x64-macos"
+          - "windows-x64"
           - "macos"
+          - "all"
+          - "windows"
+          - "windows-linux"
+          - "linux"
       create_release:
         description: "Publish directly to GitHub Release"
         required: false
@@ -40,18 +42,23 @@ on:
       use-sccache:
         description: "Use sccache"
         required: false
-        type: boolean
         default: false
+        type: boolean
       disable-pgo:
         description: "Build without PGO (recommended on standard GitHub runners)"
         required: false
-        type: boolean
         default: true
+        type: boolean
+      disable-lto:
+        description: "Build without LTO (~25-35% faster on free GitHub runners; uncheck for max perf)"
+        required: false
+        default: true
+        type: boolean
       regenerate-pgo:
         description: "Ignore cached PGO profile data and generate it fresh"
         required: false
-        type: boolean
         default: false
+        type: boolean
   workflow_call:
     inputs:
       version:
@@ -75,9 +82,9 @@ on:
         default: "release"
         type: string
       platforms:
-        description: "Target desktop platforms (all, windows, linux, macos)"
+        description: "Target desktop platforms (windows-x64-macos, windows-x64, macos, all, windows, windows-linux, linux)"
         required: false
-        default: "all"
+        default: "windows-x64-macos"
         type: string
       use-sccache:
         description: "Use sccache"
@@ -86,6 +93,11 @@ on:
         default: false
       disable-pgo:
         description: "Build without PGO (skips the profile generation stages)"
+        required: false
+        type: boolean
+        default: true
+      disable-lto:
+        description: "Build without LTO"
         required: false
         type: boolean
         default: true
@@ -121,8 +133,9 @@ jobs:
           UPDATE_VERSION: ${{ inputs.update_version }}
           USE_SCCACHE: ${{ inputs.use-sccache }}
           DISABLE_PGO: ${{ inputs.disable-pgo }}
+          DISABLE_LTO: ${{ inputs.disable-lto }}
           UPDATE_BRANCH: ${{ inputs.update_branch }}
-          PLATFORMS: ${{ inputs.platforms || 'all' }}
+          PLATFORMS: ${{ inputs.platforms || 'windows-x64-macos' }}
         run: |
           echo "version: ${INPUT_VERSION:-<auto-increment>}"
           echo "create_release: $CREATE_RELEASE"
@@ -130,6 +143,7 @@ jobs:
           echo "platforms: $PLATFORMS"
           echo "use_sccache: $USE_SCCACHE"
           echo "disable_pgo: $DISABLE_PGO"
+          echo "disable_lto: $DISABLE_LTO"
           echo "update_branch: $UPDATE_BRANCH"
           echo "GITHUB_REPOSITORY: $GITHUB_REPOSITORY"
 
@@ -339,7 +353,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-24.04
-    if: ${{ (inputs.platforms || 'all') == 'all' }}
+    if: ${{ (inputs.platforms || 'windows-x64-macos') == 'all' }}
     needs: [build-data, check-release]
     steps:
       - name: Checkout repository
@@ -513,13 +527,14 @@ jobs:
   windows-step-1:
     name: Windows build step 1 (PGO build)
     uses: ./.github/workflows/windows-release-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
     needs: [build-data, buildid, pgo-cache]
     permissions:
       contents: write
     secrets: inherit
     with:
       use-sccache: ${{ inputs.use-sccache }}
+      arches: '["x86_64"]'
       build-version: ${{ needs.build-data.outputs.version }}
       generate-pgo: true
       profile-data-path-archive: zen-windows-profile-data-and-jarlog.zip
@@ -529,7 +544,7 @@ jobs:
   windows-step-2:
     name: Windows build step 2 (Generate profile data)
     uses: ./.github/workflows/windows-profile-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && needs.pgo-cache.outputs.windows-hit != 'true' && (inputs.update_branch == 'twilight' || needs.pgo-cache.outputs.windows-cs-hit != 'true') }}
     permissions:
       contents: write
     secrets: inherit
@@ -543,13 +558,14 @@ jobs:
   windows-step-cs-1:
     name: Windows build step 3a (CS-instrumented build)
     uses: ./.github/workflows/windows-release-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
     permissions:
       contents: write
     secrets: inherit
     needs: [build-data, windows-step-2, buildid, pgo-cache]
     with:
       use-sccache: ${{ inputs.use-sccache }}
+      arches: '["x86_64"]'
       build-version: ${{ needs.build-data.outputs.version }}
       generate-pgo: false
       cs-pgo: generate
@@ -562,7 +578,7 @@ jobs:
   windows-step-cs-2:
     name: Windows build step 3b (Generate CS profile data)
     uses: ./.github/workflows/windows-profile-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !inputs.disable-pgo && inputs.update_branch != 'twilight' && needs.pgo-cache.outputs.windows-cs-hit != 'true' && !failure() && !cancelled() }}
     permissions:
       contents: write
     secrets: inherit
@@ -581,13 +597,15 @@ jobs:
     permissions:
       contents: write
     secrets: inherit
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows-linux' || inputs.platforms == 'windows') && !failure() && !cancelled() }}
     needs: [build-data, windows-step-2, windows-step-cs-2, buildid, pgo-cache]
     with:
       build-version: ${{ needs.build-data.outputs.version }}
       generate-pgo: false
       cs-pgo: ${{ (!inputs.disable-pgo && inputs.update_branch != 'twilight') && 'use' || '' }}
       disable-pgo: ${{ inputs.disable-pgo }}
+      disable-lto: ${{ inputs.disable-lto }}
+      arches: ${{ ((inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'windows-x64') && '["x86_64"]' || '["x86_64", "aarch64"]' }}
       release-branch: ${{ inputs.update_branch }}
       MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
       use-sccache: ${{ inputs.use-sccache }}
@@ -597,7 +615,7 @@ jobs:
   linux:
     name: Linux build
     uses: ./.github/workflows/linux-release-build.yml
-    if: ${{ (inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'linux' }}
+    if: ${{ (inputs.platforms || 'windows-x64-macos') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'linux' }}
     permissions:
       contents: write
     secrets: inherit
@@ -608,13 +626,14 @@ jobs:
       MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
       use-sccache: ${{ inputs.use-sccache }}
       disable-pgo: ${{ inputs.disable-pgo }}
+      disable-lto: ${{ inputs.disable-lto }}
       pgo-cache-key-prefix: ${{ needs.pgo-cache.outputs.prefix && format('{0}-linux', needs.pgo-cache.outputs.prefix) || '' }}
       pgo-cache-hit: ${{ needs.pgo-cache.outputs.linux-hit == 'true' }}
 
   mac-step-1:
     name: macOS build step 1 (PGO build)
     uses: ./.github/workflows/macos-release-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && !inputs.disable-pgo && needs.pgo-cache.outputs.mac-hit != 'true' }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'macos') && !inputs.disable-pgo && needs.pgo-cache.outputs.mac-hit != 'true' }}
     needs: [build-data, buildid, pgo-cache]
     permissions:
       contents: write
@@ -629,7 +648,7 @@ jobs:
   mac-step-2:
     name: macOS build step 2 (Generate profile data)
     uses: ./.github/workflows/macos-profile-build.yml
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && !inputs.disable-pgo && needs.pgo-cache.outputs.mac-hit != 'true' }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'macos') && !inputs.disable-pgo && needs.pgo-cache.outputs.mac-hit != 'true' }}
     permissions:
       contents: write
     secrets: inherit
@@ -645,12 +664,13 @@ jobs:
     permissions:
       contents: write
     secrets: inherit
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'macos') && !failure() && !cancelled() }}
     needs: [build-data, mac-step-2, buildid, pgo-cache]
     with:
       build-version: ${{ needs.build-data.outputs.version }}
       generate-pgo: false
       disable-pgo: ${{ inputs.disable-pgo }}
+      disable-lto: ${{ inputs.disable-lto }}
       release-branch: ${{ inputs.update_branch }}
       MOZ_BUILD_DATE: ${{ needs.buildid.outputs.buildids }}
       use-sccache: ${{ inputs.use-sccache }}
@@ -663,7 +683,7 @@ jobs:
     permissions:
       contents: write
     secrets: inherit
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'macos') && needs.mac-step-3.result == 'success' && !failure() && !cancelled() }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || (inputs.platforms || 'windows-x64-macos') == 'windows-x64-macos' || inputs.platforms == 'macos') && needs.mac-step-3.result == 'success' && !failure() && !cancelled() }}
     needs: [build-data, mac-step-3]
     with:
       build-version: ${{ needs.build-data.outputs.version }}
@@ -674,7 +694,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-24.04
-    if: ${{ ((inputs.platforms || 'all') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'linux') && needs.linux.result == 'success' }}
+    if: ${{ ((inputs.platforms || 'windows-x64-macos') == 'all' || inputs.platforms == 'windows-linux' || inputs.platforms == 'linux') && needs.linux.result == 'success' }}
     strategy:
       matrix:
         arch: [x86_64, aarch64]
@@ -814,25 +834,31 @@ jobs:
             tar -xvf "$archive" -C "$dest"
           done
 
+      - name: Ensure signmar binary
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_KEY || github.token }}
+          SIGNMAR: ${{ github.workspace }}/linux-bin-x86_64/signmar
+        run: bash scripts/ensure_signmar.sh
+
       - name: Sign MAR files
         env:
           SIGNMAR: ${{ github.workspace }}/linux-bin-x86_64/signmar
           ZEN_MAR_SIGNING_PASSWORD: ${{ secrets.ZEN_MAR_SIGNING_PASSWORD }}
           ZEN_SIGNING_CERT_PEM_BASE64: ${{ secrets.ZEN_SIGNING_CERT_PEM_BASE64 }}
           ZEN_SIGNING_PRIVATE_KEY_PEM_BASE64: ${{ secrets.ZEN_SIGNING_PRIVATE_KEY_PEM_BASE64 }}
-          ZEN_ALLOW_PARTIAL_PLATFORMS: ${{ (inputs.platforms || 'all') != 'all' && 'true' || 'false' }}
+          ZEN_ALLOW_PARTIAL_PLATFORMS: ${{ (inputs.platforms || 'windows-x64-macos') != 'all' && 'true' || 'false' }}
         run: |
           if [ -f "$SIGNMAR" ]; then
             bash scripts/mar_sign.sh -s
           else
-            echo "signmar binary not present (Linux platform was not built); skipping MAR signing."
+            echo "signmar binary not present; skipping MAR signing."
           fi
 
       - name: Verify MARs and update manifests
         env:
           SIGNMAR: ${{ github.workspace }}/linux-bin-x86_64/signmar
           RELEASE_BRANCH: ${{ inputs.update_branch }}
-          ZEN_ALLOW_PARTIAL_PLATFORMS: ${{ (inputs.platforms || 'all') != 'all' && 'true' || 'false' }}
+          ZEN_ALLOW_PARTIAL_PLATFORMS: ${{ (inputs.platforms || 'windows-x64-macos') != 'all' && 'true' || 'false' }}
         run: |
           if [ -f "$SIGNMAR" ]; then
             bash scripts/mar_verify.sh
@@ -1015,7 +1041,7 @@ jobs:
 
   cleanup-artifacts:
     name: Delete temporary workflow artifacts
-    if: always()
+    if: ${{ needs.release.result == 'success' }}
     needs:
       [
         build-data,

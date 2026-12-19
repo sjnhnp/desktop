@@ -50,6 +50,16 @@ on:
         required: true
         type: boolean
         default: false
+      disable-lto:
+        description: "Build without LTO"
+        required: false
+        type: boolean
+        default: false
+      arches:
+        description: "JSON array of target architectures"
+        required: false
+        type: string
+        default: '["x86_64", "aarch64"]'
 
 jobs:
   windows-build:
@@ -62,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86_64, aarch64]
+        arch: ${{ fromJSON(inputs.arches) }}
 
     steps:
       - name: Free Disk Space (Ubuntu)
@@ -287,6 +297,7 @@ jobs:
           GENERATE_PGO: ${{ inputs.generate-pgo }}
           CS_PGO: ${{ inputs.cs-pgo }}
           DISABLE_PGO: ${{ inputs.disable-pgo }}
+          DISABLE_LTO: ${{ inputs.disable-lto }}
           INPUT_MOZ_BUILD_DATE: ${{ inputs.MOZ_BUILD_DATE }}
         run: |
           set -x
@@ -303,6 +314,9 @@ jobs:
           fi
           if [ "$DISABLE_PGO" = "true" ]; then
             export ZEN_GA_DISABLE_PGO=1
+          fi
+          if [ "$DISABLE_LTO" = "true" ]; then
+            export ZEN_DISABLE_LTO=1
           fi
           if [ -n "$INPUT_MOZ_BUILD_DATE" ]; then
             export MOZ_BUILD_DATE="$INPUT_MOZ_BUILD_DATE"

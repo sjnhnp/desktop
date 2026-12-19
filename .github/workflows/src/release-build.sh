@@ -8,7 +8,7 @@ cleanup_keys() {
 }
 trap cleanup_keys EXIT
 
-if command -v apt-get &> /dev/null; then
+if [ -z "${ZEN_CROSS_COMPILING:-}" ] && command -v apt-get &> /dev/null; then
   sudo apt-get -o Acquire::Retries=3 update
   sudo apt-get -o Acquire::Retries=3 install -y python3-launchpadlib xvfb libnvidia-egl-wayland1 mesa-utils libgl1-mesa-dri
 fi

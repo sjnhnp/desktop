@@ -45,9 +45,10 @@ jobs:
       - name: Install system dependencies
         env:
           HAS_APPLE_CERT: ${{ secrets.macOS_CERTIFICATES_P12_For_App_BASE64 != '' }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew update
-          brew install cairo gnu-tar mercurial
+          brew install cairo gnu-tar mercurial watchman
           sudo pip install setuptools
 
           brew uninstall --ignore-dependencies python3.12 -f
@@ -60,8 +61,6 @@ jobs:
             '/usr/local/bin/pydoc3.11' '/usr/local/bin/pydoc3.12' '/usr/local/bin/pydoc3' \
             '/usr/local/bin/python3.11' '/usr/local/bin/python3.12' '/usr/local/bin/python3' \
             '/usr/local/bin/python3.11-config' '/usr/local/bin/python3.12-config' '/usr/local/bin/python3-config'
-
-          brew install watchman
 
           if [ "$HAS_APPLE_CERT" = "true" ]; then
             cargo install apple-codesign --locked --force

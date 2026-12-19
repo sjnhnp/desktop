@@ -42,6 +42,11 @@ on:
         required: true
         type: boolean
         default: false
+      disable-lto:
+        description: "Build without LTO"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   mac-sdk:
@@ -275,6 +280,7 @@ jobs:
           ZEN_GOOGLE_LOCATION_SERVICE_API_KEY: ${{ secrets.ZEN_GOOGLE_LOCATION_SERVICE_API_KEY }}
           GENERATE_PGO: ${{ inputs.generate-pgo }}
           DISABLE_PGO: ${{ inputs.disable-pgo }}
+          DISABLE_LTO: ${{ inputs.disable-lto }}
           INPUT_MOZ_BUILD_DATE: ${{ inputs.MOZ_BUILD_DATE }}
         run: |
           set -x
@@ -285,6 +291,9 @@ jobs:
           fi
           if [ "$DISABLE_PGO" = "true" ]; then
             export ZEN_GA_DISABLE_PGO=1
+          fi
+          if [ "$DISABLE_LTO" = "true" ]; then
+            export ZEN_DISABLE_LTO=1
           fi
           if [ -n "$INPUT_MOZ_BUILD_DATE" ]; then
             export MOZ_BUILD_DATE="$INPUT_MOZ_BUILD_DATE"

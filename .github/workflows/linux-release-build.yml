@@ -25,6 +25,11 @@ on:
         required: false
         type: boolean
         default: false
+      disable-lto:
+        description: "Build without LTO"
+        required: false
+        type: boolean
+        default: false
       pgo-cache-key-prefix:
         description: "Cache key prefix for the PGO profile data"
         required: false
@@ -197,6 +202,7 @@ jobs:
           SURFER_COMPAT: ${{ matrix.arch }}
           ZEN_RELEASE_BRANCH: ${{ inputs.release-branch }}
           ZEN_GA_DISABLE_PGO: ${{ inputs.disable-pgo && '1' || '' }}
+          ZEN_DISABLE_LTO: ${{ inputs.disable-lto && '1' || '' }}
           ZEN_SAFEBROWSING_API_KEY: ${{ secrets.ZEN_SAFEBROWSING_API_KEY }}
           ZEN_MOZILLA_API_KEY: ${{ secrets.ZEN_MOZILLA_API_KEY }}
           ZEN_GOOGLE_CALENDAR_API_KEY: ${{ secrets.ZEN_GOOGLE_CALENDAR_API_KEY }}

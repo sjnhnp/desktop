@@ -59,9 +59,6 @@ if test -f "$HOME/.zen-keys/google_calendar.dat"; then
 fi
 
 if test "$ZEN_RELEASE"; then
-
-  ac_add_options --enable-clang-plugin
-  
   if ! test "$ZEN_DISABLE_BOOTSTRAP"; then
     ac_add_options --enable-bootstrap=-sccache
   fi
@@ -92,8 +89,6 @@ if test "$ZEN_RELEASE"; then
 
   mk_add_options AUTOCLOBBER=1
   export AUTOCLOBBER=1
-
-  export MOZ_PACKAGE_JSSHELL=1
 
   ac_add_options --disable-crashreporter
 fi

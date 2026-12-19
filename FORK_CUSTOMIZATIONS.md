@@ -54,9 +54,10 @@ git merge --no-commit --no-ff upstream/dev
   - `updateHostname` = `"sjnhnp.github.io/desktop"`（由本倉庫獨立的 `updates` 分支 + GitHub Pages 託管 `updates/browser/<target>/<channel>/update.xml`，指向本倉庫的 GitHub Releases `.mar` 檔案）
 - **`prefs/zen/updates.yaml`**：
   - 覆寫 `app.update.url.manual`（`https://github.com/sjnhnp/desktop/releases/latest`）、`app.update.url.details`、`app.releaseNotesURL.aboutDialog`、`app.releaseNotesURL.prompt`，確保自動更新失敗彈窗點擊 **Download / Learn more** 或「關於」視窗連結皆指向本 Fork 的 GitHub Releases，而非 `zen-browser.app` 官網。
-- **`configs/common/mozconfig`**：
+- **`configs/common/mozconfig`**（及各平台 `mozconfig`）：
   - `export MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-https://github.com/sjnhnp/desktop}`
   - 僅在偵測到 `sccache` 執行檔確實存在時才設定 `RUSTC_WRAPPER`（避免無 `sccache` 時 Rust 編譯失敗）。
+  - 移除 `--enable-clang-plugin` 與 `MOZ_PACKAGE_JSSHELL=1`（減少免費 4 核 Runner 上無關瀏覽器執行效能的靜態分析／JS Shell 編譯耗時），並確保 `configs/{linux,windows,macos}/mozconfig` 均尊重 `ZEN_DISABLE_LTO=1`。
 - **`scripts/fetch_macos_sdk.py`**：
   - 內建純 Python（僅用標準庫）XAR -> PBZX/Gzip -> CPIO（`070707`/`070701`/`070702`）跨平台解包與直接封裝 `.tar.gz` 功能，無需 `pkgutil` / macOS Runner，可直接於 `ubuntu-24.04` 上高速從健康 Apple CDN 節點下載並驗證 SHA-512（繞過 GitHub MacStadium macOS Runner 命中 `17.253.5.x` 殘缺節點在 16 MiB 處中斷的問題），並支援直接下載失敗時自動回退 4 MiB 分塊 HTTPS `Range`。
 
@@ -75,23 +76,23 @@ git merge --no-commit --no-ff upstream/dev
 - `.github/workflows/check-candidate-release.yml`
 - `.github/workflows/src/release-build.sh`
 - `.github/workflows/src/generate_release_notes.sh`
-- `scripts/mar_sign.sh` & `scripts/mar_verify.sh`
+- `scripts/mar_sign.sh` & `scripts/mar_verify.sh` & `scripts/ensure_signmar.sh`
 - `scripts/toolchain_release_cache.sh`
 
 **合併時必須保留的 12 條 CI 規則：**
 1. **標準 GitHub Runner 與官方 Actions**：所有 `blacksmith-*-ubuntu-2404` 必須維持 `ubuntu-24.04`；所有 `useblacksmith/setup-node@v5` 維持 `actions/setup-node@v4`；所有 `useblacksmith/cache@v5` 維持 `actions/cache@v4`。
 2. **Token 回退**：同倉庫 Checkout / Release / PR / Issue 操作必須使用 `${{ secrets.DEPLOY_KEY || github.token }}`（或 `secrets.GITHUB_TOKEN`），不可假設 `DEPLOY_KEY` 一定存在。
-3. **手動觸發與版本自動遞增（`build.yml`）**：
-   - 保留 `workflow_dispatch` 輸入：`version`（預設 `""`，留空自動遞增）、`platforms`（`all`/`windows`/`linux`/`macos`）、`create_release`（預設 `true`）、`update_version`（預設 `true`）、`disable-pgo`（預設 `true`）。
+3. **手動觸發、主力架構預設、LTO 開關與版本自動遞增（`build.yml`）**：
+   - 保留 `workflow_dispatch` 輸入：`version`（預設 `""`，留空自動遞增）、`platforms`（預設 `windows-x64-macos`，並提供 `windows-x64`/`macos`/`all`/`windows`/`windows-linux`/`linux`；搭配 `windows-release-build.yml` 的 `arches` 矩陣輸入按需跳過 Windows ARM64）、`create_release`（預設 `true`）、`update_version`（預設 `true`）、`disable-pgo`（預設 `true`）、`disable-lto`（預設 `true`，免費 Runner 顯著提速）。
    - 保留 `build-data` 中的 Node.js 版本自動遞增腳本（不要退回壞掉的 `surfer ci --bump prerelease`），並透過 `npm run --silent surfer`（移除 `npm i -g @zen-browser/surfer`）。
    - `buildid` 維持 24 小時制 UTC：`date -u +"%Y%m%d%H%M%S"`（不可退回 12 小時制 `%I`）。
-4. **直接發佈且零保留附件**：
+4. **直接發佈且零保留附件（失敗可續跑）**：
    - 跨 Job 暫存 Artifact 全部使用 `retention-days: 1`，且不上傳多餘的 `signed-mar-files` / `windows-x64-obj-*`（非上游倉庫）。
-   - 保留結尾的 `cleanup-artifacts` Job（`if: always()`，`permissions: actions: write`），於每次執行結束自動呼叫 GitHub API 刪除該次 Run 的所有暫存 Artifacts。
+   - 保留結尾的 `cleanup-artifacts` Job（`if: ${{ needs.release.result == 'success' }}`，`permissions: actions: write`）：發佈成功時立即刪除該次 Run 的所有暫存 Artifacts；失敗時保留 24 小時（由 `retention-days: 1` 自動回收）以便直接 `Re-run failed jobs` 救回前面數小時的編譯產物。
 5. **上游專用倉庫隔離**：所有操作 `zen-browser/updates-server`、`zen-browser/windows-binaries`、`zen-browser/release-utils`、`zen-browser/flatpak`、`flathub/app.zen_browser.zen` 與上游 release notes 的步驟／Job 必須保留 `if: ${{ github.repository == 'zen-browser/desktop' }}` 閘門，且 `updates-server` 推送必須在 GitHub Release 之後。
 6. **Windows 免外接簽名機直接打包發佈**：在非 `zen-browser/desktop` 倉庫中，`windows-release-build.yml` 於 `release` 與 `twilight` 皆直接產出並暫存 `zen.installer*.exe`、`zen.win-*.zip`、`windows*.mar` 與 manifest 供 `release` Job 簽署 MAR 並直接發佈。
-7. **macOS 無 Apple 憑證自動降級 ad-hoc 簽章**：`macos-universal-release-build.yml` 僅在 `secrets.macOS_CERTIFICATES_P12_For_App_BASE64 != ''` 時執行 Developer ID 簽章與 Notarization；未配置時自動改用 `codesign --force --deep --sign -`，且保留 `$(brew --prefix gnu-tar)/libexec/gnubin` 寫入 `$GITHUB_PATH` 與 `if: always()` 憑證檔清理。
-8. **單平台編譯時的部分 MAR 簽章與驗證**：保留 `release` Job 安裝 `libnss3-tools`、檢查 `signmar` 是否存在，`mar_sign.sh` 使用 `certutil -N --empty-password` + `pk12util -w "$p12_password_file" -K ""`（避免無互動 TTY 的 CI 下 `signmar` 因 NSS DB 設密觸發 `QUIET_FGETS failed`），以及 `mar_sign.sh` / `mar_verify.sh` 對 `ZEN_ALLOW_PARTIAL_PLATFORMS=true` 的支援。
+7. **macOS 無 Apple 憑證自動降級 ad-hoc 簽章與加速**：`macos-universal-release-build.yml` 僅在 `secrets.macOS_CERTIFICATES_P12_For_App_BASE64 != ''` 時執行 Developer ID 簽章與 Notarization；未配置時自動改用 `codesign --force --deep --sign -`，且保留 `HOMEBREW_NO_AUTO_UPDATE=1` / `HOMEBREW_NO_INSTALL_CLEANUP=1`、`$(brew --prefix gnu-tar)/libexec/gnubin` 寫入 `$GITHUB_PATH` 與 `if: always()` 憑證檔清理。
+8. **單平台／跳過 Linux 時的 MAR 簽章與驗證**：保留 `release` Job 安裝 `libnss3-tools` 與呼叫 `scripts/ensure_signmar.sh`（跳過 Linux 編譯時自動從 `toolchains-cache` 還原或 3 秒獨立編譯 `signmar` 並快取），`mar_sign.sh` 使用 `certutil -N --empty-password` + `pk12util -w "$p12_password_file" -K ""`（避免無互動 TTY 的 CI 下 `signmar` 因 NSS DB 設密觸發 `QUIET_FGETS failed`），以及 `mar_sign.sh` / `mar_verify.sh` 對 `ZEN_ALLOW_PARTIAL_PLATFORMS=true` 的支援。
 9. **Twilight Tag 對齊**：Twilight Release 使用 `tag_name: "twilight"`（與 `surfer` 生成的 `update.xml` URL 一致）。
 10. **CI 安全防護**：禁止在 `run:` 中直接插值 `${{ inputs.* }}` / `${{ secrets.* }}`（全部透過 `env:` 傳遞），禁止 `set -x` 暴露 API Key／憑證密碼，並保留 `EXIT` trap 清理 `~/.zen-keys` 與簽名私鑰暫存檔。
 11. **永久交叉編譯工具鏈快取（`toolchains-cache` Pre-release）**：`windows-release-build.yml` 的 `win-cross`、`macos-release-build.yml` 的 `mac-cross` 與 `mac-sdk-firefox-<ver>.tar.gz` 均透過 `toolchains-cache` GitHub Pre-release 永久快取；其中 `mac-sdk` 改跑在 **`ubuntu-24.04`** 並以純 Python `scripts/fetch_macos_sdk.py` 直接產出 `MacOSX.sdk.tar.gz`（徹底避開 MacStadium 殘缺 Apple CDN 節點與 macOS Runner 排隊），`macos-universal-release-build.yml` 維持 `macos-15` 並直接復用 `macos-sdk` artifact；合併上游時切勿退回 `actions/cache` / `useblacksmith/cache` 或 `macos-26` 單點排隊。
