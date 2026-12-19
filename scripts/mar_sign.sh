@@ -90,8 +90,8 @@ create_nss_config_dir() {
     ZEN_MAR_SIGNING_PASSWORD=""
   fi
 
-  local password_file="$NSS_CONFIG_DIR/password.txt"
-  printf '%s\n' "$ZEN_MAR_SIGNING_PASSWORD" > "$password_file"
+  local p12_password_file="$NSS_CONFIG_DIR/p12_password.txt"
+  printf '%s\n' "$ZEN_MAR_SIGNING_PASSWORD" > "$p12_password_file"
 
   if [ -n "${ZEN_SIGNING_CERT_PEM_BASE64:-}" ]; then
     echo "Decoding signing certificate from ZEN_SIGNING_CERT_PEM_BASE64 environment variable..."
@@ -104,22 +104,29 @@ create_nss_config_dir() {
   fi
 
   echo "Generating NSS config directory at $NSS_CONFIG_DIR"
-  certutil -N -d "$NSS_CONFIG_DIR" -f "$password_file"
+  # Mozilla's signmar has no CLI flag for an NSS database password and calls
+  # QUIET_FGETS on /dev/tty when the NSS slot requires login, which fails in
+  # non-interactive CI. Keep this throwaway NSS DB (umask 077, wiped on EXIT)
+  # unlocked with an empty password while still protecting the intermediate
+  # PKCS#12 bundle with ZEN_MAR_SIGNING_PASSWORD.
+  certutil -N -d "$NSS_CONFIG_DIR" --empty-password
 
   echo "Wrapping key + cert into PKCS#12..."
   openssl pkcs12 -export \
       -inkey "$CERT_PATH_DIR/private_key.pem" \
       -in    "$CERT_PATH_DIR/cert.pem" \
       -name  "mar_sig" \
-      -passout "file:$password_file" \
+      -passout "file:$p12_password_file" \
       -out   "$CERT_PATH_DIR/private_key.p12"
 
   echo "Importing PKCS#12 into NSS database..."
   pk12util \
       -i "$CERT_PATH_DIR/private_key.p12" \
       -d "$NSS_CONFIG_DIR" \
-      -w "$password_file" \
-      -k "$password_file"
+      -w "$p12_password_file" \
+      -K ""
+
+  rm -f "$p12_password_file" "$CERT_PATH_DIR/private_key.p12" "$CERT_PATH_DIR/private_key.pem" "$CERT_PATH_DIR/cert.pem"
 }
 
 update_manifests() {
