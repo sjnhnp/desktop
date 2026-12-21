@@ -1032,12 +1032,19 @@ class nsZenWindowSync {
     return new Promise(async resolve => {
       try {
         if (callback) {
-          let mySrc = "";
-          try {
-            mySrc = await this.#captureBrowserToURL(aOtherTab);
-            await this.#createPseudoImageForBrowser(otherBrowser, mySrc);
-          } catch (e) {
-            console.error(e);
+          const otherVisible =
+            aOtherTab.documentGlobal?.gBrowser?.selectedBrowsers.includes(
+              otherBrowser
+            );
+          if (otherVisible) {
+            try {
+              const mySrc = await this.#captureBrowserToURL(aOtherTab);
+              await this.#createPseudoImageForBrowser(otherBrowser, mySrc);
+            } catch (e) {
+              console.error(e);
+            }
+          } else {
+            this.#maybeRemovePseudoImageForBrowser(otherBrowser);
           }
           callback();
           lazy.setTimeout(() => {
@@ -1115,6 +1122,7 @@ class nsZenWindowSync {
     img.src = aSrc;
     await img.decode().catch(console.error);
     if (aBrowser.isConnected) {
+      this.#maybeRemovePseudoImageForBrowser(aBrowser);
       aBrowser.after(img);
     }
     // The image keeps its own copy of the data once loaded. Without this the
@@ -1641,6 +1649,20 @@ class nsZenWindowSync {
       return;
     }
     const previousTab = aEvent.detail.previousTab;
+    if (previousTab) {
+      const selectedBrowsers = tab.documentGlobal?.gBrowser?.selectedBrowsers;
+      const previousTabs = previousTab.group?.hasAttribute("split-view-group")
+        ? previousTab.group.tabs
+        : [previousTab];
+      for (const prevTab of previousTabs) {
+        if (
+          prevTab.linkedBrowser &&
+          !selectedBrowsers?.includes(prevTab.linkedBrowser)
+        ) {
+          this.#maybeRemovePseudoImageForBrowser(prevTab.linkedBrowser);
+        }
+      }
+    }
     this.#enqueueSwap(() =>
       this.#onTabSwitchOrWindowFocus(tab.documentGlobal, previousTab)
     );

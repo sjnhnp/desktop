@@ -2,6 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+export function isWebUrl(url) {
+  const protocol = URL.parse(url)?.protocol;
+  return protocol === "https:" || protocol === "http:";
+}
+
 /**
  * Reads the events of a Google Calendar `events.list` API response. The API
  * gives real end times and conference links, which the agenda page does not.
@@ -29,22 +34,20 @@ export function parseEvents(payload) {
       }
       return NaN;
     };
-    const safeHttpUrl = url =>
-      typeof url === "string" && /^https?:\/\//i.test(url) ? url : "";
-    const meetUrl = safeHttpUrl(
+    const video =
       event.hangoutLink ||
-        event.conferenceData?.entryPoints?.find(
-          point => point.entryPointType === "video"
-        )?.uri ||
-        ""
-    );
+      event.conferenceData?.entryPoints?.find(
+        point => point.entryPointType === "video"
+      )?.uri ||
+      "";
+    const meetUrl = isWebUrl(video) ? video : "";
     items.push({
       id: event.id,
       title,
       allDay,
       start: at(event.start),
       end: at(event.end),
-      htmlLink: safeHttpUrl(event.htmlLink || ""),
+      htmlLink: isWebUrl(event.htmlLink) ? event.htmlLink : "",
       meetUrl,
       location: (event.location || "").replace(/\s+/g, " ").trim(),
       color: "",

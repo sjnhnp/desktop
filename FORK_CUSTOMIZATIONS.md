@@ -120,8 +120,8 @@ git merge --no-commit --no-ff upstream/dev
   - `OpenGlance` 使用 `#linkData(message.data)` 白名單過濾；`RecordLinkClickData` 僅接受有限數值並限制 `width`/`height` 上限。
 - `src/zen/library/ZenLibraryWidget.sys.mjs`：
   - 下載來源連結改用 `openWebLinkIn`（取代 `openTrustedLinkIn`）；補上 `destroy()` 移除 `#button` 監聽器與 `#openDownload` 空值保護。
-- `src/zen/integrations/ZenIntegration.sys.mjs`、`src/zen/integrations/ZenIntegrationsUI.sys.mjs`、`src/zen/integrations/providers/ZenGoogleCalendarAgenda.sys.mjs`：
-  - 外部連結／會議連結僅允許 `http:`/`https:`；修正日曆事件缺少 `start`/`end` 導致整批同步失敗。
+- `src/zen/integrations/ZenIntegration.sys.mjs`、`src/zen/integrations/providers/ZenGoogleCalendarAgenda.sys.mjs`（`ZenIntegrationsUI.sys.mjs` 與 `meetUrl` 的 `isWebUrl`／`openLinkIn` 安全校驗已合入上游）：
+  - 外部連結／`htmlLink` 僅允許 `http:`/`https:`；修正日曆事件缺少 `start`/`end` 導致整批同步失敗，並保留 `at()` 空值防護。
 - `src/zen/live-folders/ZenLiveFoldersManager.sys.mjs`、`src/zen/live-folders/providers/GithubLiveFolder.sys.mjs`、`src/zen/live-folders/ZenLiveFoldersUI.sys.mjs`：
   - `addTrustedTab` 前強制檢查 `http:`/`https:`；修正 `GithubLiveFolder` 用 `getAttribute("href")` 並轉 `.href` 字串；補上 `liveFolder` / `tabsState` 空值防護。
 - `tools/virustotal-checker/src/scanner.cc`：
