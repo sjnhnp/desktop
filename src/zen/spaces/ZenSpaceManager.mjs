@@ -16,12 +16,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ZenSpaceLock: "resource:///modules/zen/ZenSpaceLock.sys.mjs",
 });
 
-ChromeUtils.defineESModuleGetters(
-  lazy,
-  { ZenLibrary: "moz-src:///zen/library/ZenLibrary.mjs" },
-  { global: "current" }
-);
-
 ChromeUtils.defineLazyGetter(lazy, "graphemes", () => new Intl.Segmenter());
 
 ChromeUtils.defineLazyGetter(lazy, "browserBackgroundElement", () => {
@@ -1645,6 +1639,9 @@ class nsZenWorkspaces {
         }
         promise = promise.then(() => {
           this.workspaceElement(previousWorkspace.uuid)?.remove();
+          window.gZenThemePicker?.invalidateGradientCache(
+            previousWorkspace.uuid
+          );
           delete this.lastSelectedWorkspaceTabs[previousWorkspace.uuid];
         });
         promises.push(promise);
@@ -3162,7 +3159,7 @@ class nsZenWorkspaces {
   onPinnedTabsResize(entries, forAnimation = false) {
     if (
       document.documentElement.hasAttribute("inDOMFullscreen") ||
-      lazy.ZenLibrary.isLibrarySlightlyOpen ||
+      customElements.get("zen-library")?.isLibrarySlightlyOpen ||
       !this._hasInitializedTabsStrip ||
       (this._organizingWorkspaceStrip && !forAnimation) ||
       document.documentElement.hasAttribute("zen-creating-workspace") ||

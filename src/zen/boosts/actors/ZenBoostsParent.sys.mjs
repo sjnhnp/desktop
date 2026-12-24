@@ -78,6 +78,17 @@ export class ZenBoostsParent extends JSWindowActorParent {
     this.#zapBar = bar;
   }
 
+  get #boostDomain() {
+    const uri = this.manager?.documentURI;
+    if (
+      this.browsingContext.parent ||
+      !lazy.gZenBoostsManager.canBoostSite(uri)
+    ) {
+      return null;
+    }
+    return uri.asciiHost;
+  }
+
   /**
    * Observer callback that handles boost update notifications.
    * Sends a message to child actors when boosts are updated.
@@ -134,25 +145,22 @@ export class ZenBoostsParent extends JSWindowActorParent {
           );
           break;
         }
-        Services.obs.notifyObservers(null, topic, msg);
+        Services.obs.notifyObservers(
+          this.browsingContext.top.embedderElement,
+          topic,
+          msg
+        );
         break;
       }
       case "ZenBoost:ZapSelector": {
-        const data = message.data;
-        const domain = this.#actorDomain;
-
-        if (!data?.action || !domain) {
-          break;
-        }
-        if (data.action !== "clear" && typeof data.selector !== "string") {
+        const data = message.data ?? {};
+        const domain = this.#boostDomain;
+        if (!domain || typeof data.selector !== "string" || !data.selector) {
           break;
         }
 
         const mode = data.mode === "focus" ? "focus" : "zap";
         if (data.action == "add") {
-          if (!lazy.gZenBoostsManager.isSafeSharedSelector(data.selector)) {
-            break;
-          }
           lazy.gZenBoostsManager.addZapSelectorToActive(
             data.selector,
             domain,
@@ -177,7 +185,7 @@ export class ZenBoostsParent extends JSWindowActorParent {
         break;
       }
       case "ZenBoost:GetZapSelectors": {
-        const domain = this.#actorDomain;
+        const domain = this.#boostDomain;
         if (
           !domain ||
           !lazy.gZenBoostsManager.registeredBoostForDomain(domain)
@@ -220,16 +228,5 @@ export class ZenBoostsParent extends JSWindowActorParent {
     }
 
     return null;
-  }
-
-  get #actorDomain() {
-    try {
-      return (
-        this.browsingContext?.top?.currentWindowGlobal?.documentURI
-          ?.asciiHost || ""
-      );
-    } catch {
-      return "";
-    }
   }
 }

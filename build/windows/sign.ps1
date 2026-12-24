@@ -12,22 +12,12 @@ echo "Preparing environment"
 git pull origin dev --recurse
 mkdir windsign-temp -ErrorAction SilentlyContinue
 
-# Download in parallel
-
-#show output too
-#Start-Job -Name "DownloadGitObjectsRepo" -ScriptBlock {
-#    param($PWD)
-#    echo "Downloading git objects repo to $PWD\windsign-temp\windows-binaries"
-#    git clone https://github.com/zen-browser/windows-binaries.git $PWD\windsign-temp\windows-binaries
-#    echo "Downloaded git objects repo to"
-#} -Verbose -ArgumentList $PWD -Debug
-
 $token = gh auth token
 
 $env:SURFER_MOZCONFIG_ONLY="1"
 $env:SURFER_SIGNING_MODE=""
 
-Get-Content "$PSScriptRoot/../.env" | ForEach-Object {
+Get-Content "$PSScriptRoot/../../.env" | ForEach-Object {
     $line = $_.Trim()
     if (-not $line -or $line.StartsWith('#')) { return }
     $parts = $line.Split('=', 2)
@@ -132,6 +122,29 @@ $files += Get-ChildItem windsign-temp\windows-x64-obj-arm64\ -Recurse -Include *
 signtool.exe sign /n "$env:SignIdentity" /tr http://time.certum.pl /td sha256 /fd sha256 /v $files
 if ($LASTEXITCODE -ne 0) {
     throw "signtool.exe failed while signing executables (exit code $LASTEXITCODE)"
+}
+
+function InvokeEvs {
+    python -m @args
+    if ($LASTEXITCODE -ne 0) {
+        throw "castlabs_evs failed: $args"
+    }
+}
+
+if ($env:EVS_ACCOUNT_NAME) {
+    echo "VMP signing the CDM host binaries"
+    $env:EVS_NO_ASK="1"
+    $env:ZEN_VMP_SIGNED="1"
+    InvokeEvs pip install --upgrade castlabs-evs
+    InvokeEvs castlabs_evs.account reauth
+    foreach ($name in @("x86_64", "arm64")) {
+        $bin = "windsign-temp\windows-x64-obj-$name\dist\bin"
+        InvokeEvs castlabs_evs.vmp sign "$bin\plugin-container.exe"
+        InvokeEvs castlabs_evs.vmp sign --intermediate "$bin\zen.exe"
+        InvokeEvs castlabs_evs.vmp sign --intermediate "$bin\xul.dll"
+    }
+} else {
+    echo "EVS credentials are not configured, skipping VMP signing"
 }
 
 $env:ZEN_RELEASE="true"

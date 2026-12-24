@@ -114,8 +114,7 @@ git merge --no-commit --no-ff upstream/dev
   - 新增 `isValidModId()` 防止 `modId` 路徑穿越／清空整個 `zen-themes` 目錄／原型鍵污染，並檢查 `requestMod` 回傳 `null`。
   - `#downloadUrlToFile` 檢查 `fetch()` 重新導向後的 `response.url` 協定必須仍為 `https:`。
   - `#readStylesheet()` 修正改為檢查 `#styleSheetPath` 而非目錄 `modsRootPath`。
-- `src/zen/boosts/actors/ZenBoostsParent.sys.mjs`：
-  - 透過 `#actorDomain` 從父行程 `browsingContext` 取得網域（不信任 Content Process 傳來的 `domain`），並在新增選擇器時呼叫 `isSafeSharedSelector()`。
+- `src/zen/boosts/actors/ZenBoostsParent.sys.mjs`（**已合入上游**，上游 `gh-17512` 附近提交已改用 `#boostDomain` 與 `gZenBoostsManager.isSafeSelector()` 並新增測試 `browser_boosts_sender_domain.js`）。
 - `src/zen/common/actors/ZenContentHandlerParent.sys.mjs`：
   - `OpenGlance` 使用 `#linkData(message.data)` 白名單過濾；`RecordLinkClickData` 僅接受有限數值並限制 `width`/`height` 上限。
 - `src/zen/library/ZenLibraryWidget.sys.mjs`：
@@ -175,7 +174,7 @@ git merge --no-commit --no-ff upstream/dev
 - [ ] `.github/workflows/build.yml` 仍保留：
   - `version`（留空自動遞增）與 `platforms` 手動觸發輸入
   - `disable-pgo` 預設 `true`、`create_release` 預設 `true`
-  - `cleanup-artifacts` Job（`if: always()`）確保零保留工作流程附件
+  - `cleanup-artifacts` Job（`if: ${{ needs.release.result == 'success' }}`）：成功發佈即刪除所有暫存附件，失敗保留 24h 以便續跑
   - `zen-browser/*` 與 `flathub/*` 步驟皆受 `github.repository == 'zen-browser/desktop'` 保護
 - [ ] `scripts/mar_sign.sh` 與 `scripts/mar_verify.sh` 保留 `ZEN_ALLOW_PARTIAL_PLATFORMS` 支援與安全 `umask 077` / `EXIT` trap。
 - [ ] `prefs/zen/updates.yaml` 仍覆寫 `app.update.url.manual` 與 `app.update.url.details` 指向 `https://github.com/sjnhnp/desktop/releases`。
