@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <updates>
-  <update type="minor" displayVersion="1.28b.1" appVersion="1.28b.1" platformVersion="162.0.2" buildID="20261224024500">
-    <patch type="complete" URL="https://github.com/sjnhnp/desktop/releases/download/1.28b.1/windows.mar" hashFunction="sha512" hashValue="d86c4eb072f8b855d97c63875d68fb8cfb58fc1f546a5ff3ceb10b324112aafa702788c950b946cdf516d0975f52aaa8db5bcc250e00385b02c7a6aae96a99ab" size="127748120" />
+  <update type="minor" displayVersion="1.28b.2" appVersion="1.28b.2" platformVersion="162.0.2" buildID="20261229011455">
+    <patch type="complete" URL="https://github.com/sjnhnp/desktop/releases/download/1.28b.2/windows.mar" hashFunction="sha512" hashValue="26856d7207c70c957d5178207b2d5d5440afe868333a23257779f6d04e52b3dc2a0edd0a7748373f1c00d861ed9c66d632339a50b4ef6f5e82e2a31383ebf30a" size="112086868" />
   </update>
 </updates>
