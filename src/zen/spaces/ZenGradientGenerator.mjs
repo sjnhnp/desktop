@@ -2733,6 +2733,7 @@ export class nsZenThemePicker extends nsZenMultiWindowFeature {
       theme,
       this.isDarkMode,
       colors.length ? null : this.getNativeAccentColor(),
+      this.canBeTransparent,
     ]);
   }
 
