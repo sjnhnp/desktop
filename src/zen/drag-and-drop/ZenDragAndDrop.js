@@ -1550,7 +1550,12 @@
         }
         return;
       }
-      draggedTab.style.visibility = "";
+      const hiddenOnDragStart = isTabGroupLabel(draggedTab)
+        ? draggedTab.group
+        : draggedTab;
+      if (hiddenOnDragStart) {
+        hiddenOnDragStart.style.visibility = "";
+      }
       for (const element of thisFromGlobal._landingElements ?? []) {
         element.style.visibility = "";
       }

@@ -157,6 +157,20 @@ export class ZenBrowserToolbar extends ZenUIComponent {
     this.#update(browser, entry);
   }
 
+  /** Turns developer mode on or off for the site of the selected tab. */
+  toggleDeveloperMode() {
+    const uri = this.window.gBrowser.currentURI;
+    if (
+      !Services.prefs.getBoolPref(ENABLED_PREF, false) ||
+      Services.prefs.getBoolPref(POLICY_DISABLED_PREF, false) ||
+      this.window.gZenVerticalTabsManager.hidesTabsToolbar ||
+      (!uri.schemeIs("http") && !uri.schemeIs("https"))
+    ) {
+      return;
+    }
+    setDeveloperModeAllowed(uri, !isDeveloperModeAllowed(uri));
+  }
+
   /** Re-evaluates every toolbar after the window's toolbar layout changed. */
   refresh() {
     for (const tab of this.window.gBrowser.tabs) {
@@ -631,12 +645,14 @@ export class ZenBrowserToolbar extends ZenUIComponent {
     address
       .querySelector(".zen-browser-toolbar-address-path")
       .setAttribute("value", path);
+    const tab = this.window.gBrowser.getTabForBrowser(browser);
+    const unloaded = !!tab && !tab.linkedPanel;
     toolbar
       .querySelector(".zen-browser-toolbar-back")
-      .toggleAttribute("disabled", !browser.canGoBack);
+      .toggleAttribute("disabled", unloaded || !browser.canGoBack);
     toolbar
       .querySelector(".zen-browser-toolbar-forward")
-      .toggleAttribute("disabled", !browser.canGoForward);
+      .toggleAttribute("disabled", unloaded || !browser.canGoForward);
   }
 
   #addressParts(exposable, spec) {
