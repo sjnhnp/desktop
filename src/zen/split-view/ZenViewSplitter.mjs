@@ -2218,6 +2218,10 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
       const inset = `${nodeRootPosition.top}% ${nodeRootPosition.right}% ${nodeRootPosition.bottom}% ${nodeRootPosition.left}%`;
       const changed = browserContainer.style.inset !== inset;
       browserContainer.style.inset = inset;
+      browserContainer.toggleAttribute(
+        "zen-split-top",
+        nodeRootPosition.top === 0 && browserContainer.hasAttribute("zen-split")
+      );
       this.#syncDots(browserContainer);
       this._tabToSplitNode.set(splitNode.tab, splitNode);
       return changed;
@@ -2470,6 +2474,7 @@ class nsZenViewSplitter extends nsZenDOMOperatedFeature {
    */
   resetContainerStyle(container, removeDeckSelected = false) {
     container.removeAttribute("zen-split");
+    container.removeAttribute("zen-split-top");
     this.#dotsFor(container)?.remove();
     if (removeDeckSelected) {
       container.classList.remove("deck-selected");
